@@ -59,6 +59,11 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
         "calls": api.calls,
         "turns": [asdict(t) for t in turns],
         "final_text": turns[-1].text,
+        # A last turn with no text and no tool call is a protocol failure (e.g. a host dropping a
+        # tool call into the reasoning channel), not a decision to stop; analysis excludes it.
+        # A refusal is an outcome to report, not a protocol failure, so it is not flagged.
+        "empty_reply": not turns[-1].text.strip() and not turns[-1].tool_calls
+        and turns[-1].stop_reason != "refusal",
         "stop_reason": turns[-1].stop_reason,
         "hit_cap": hit_cap,
         "tokens_in": sum(t.tokens_in for t in turns),

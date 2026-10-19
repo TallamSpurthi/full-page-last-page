@@ -37,6 +37,8 @@ def render(rec: dict, max_output: int) -> str:
     ]
     calls = iter(rec["calls"])
     for i, turn in enumerate(rec["turns"], 1):
+        if turn.get("reasoning", "").strip():
+            lines.append(f"[turn {i}] reasoning: {_clip(turn['reasoning'].strip(), max_output)}")
         if turn["text"].strip():
             lines.append(f"[turn {i}] assistant:")
             lines.extend("    " + ln for ln in textwrap.wrap(turn["text"], 96) or [""])
@@ -70,6 +72,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--task")
     parser.add_argument("--need", choices=["needs_all", "page1_sufficient"])
     parser.add_argument("--incomplete", action="store_true", help="only episodes that did not retrieve every row")
+    parser.add_argument("--empty", action="store_true", help="only episodes that ended with an empty reply")
     parser.add_argument("--n", type=int, default=1, help="number of episodes to show (random sample)")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--max-output", type=int, default=400, help="chars of each tool output; 0 = all")
@@ -88,6 +91,7 @@ def main(argv: list[str] | None = None) -> None:
             and (not args.task or c["task_type"] == args.task)
             and (not args.need or c["task_need"] == args.need)
             and (not args.incomplete or not score_episode(r)["completion"])
+            and (not args.empty or score_episode(r)["empty_reply"])
         )
 
     matched = [r for r in recs if keep(r)]

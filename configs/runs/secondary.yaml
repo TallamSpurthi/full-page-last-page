@@ -1,6 +1,6 @@
 # Secondary conditions, run on two models and reported briefly.
 name: secondary
-models: []
+models: [gpt-oss-120b, claude-sonnet-5-5]
 signal_forms: [link_header, page_info, placeholder_row, nl_note]
 extents: [more_full, last_full]
 task_need: [needs_all, page1_sufficient]

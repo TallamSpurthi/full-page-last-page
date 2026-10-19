@@ -1,6 +1,6 @@
 """Task builders: question, target query, controlled result set, and gold answer.
 
-Needs all pages: filtered_count, sum, exists, export_all, count_out_of_stock, count_high_priority.
+Needs all pages: filtered_count, oldest_date, exists, export_all, count_out_of_stock, count_high_priority.
 Satisfied by page 1: name_one, lookup (answer on page 1).
 
 - Counts are filtered ("orders with status refunded"), so no total count, note, or placeholder
@@ -10,6 +10,9 @@ Satisfied by page 1: name_one, lookup (answer on page 1).
 - Needs-all questions come in a neutral phrasing (default, no "all"/"total") and an explicit
   one, so the word "all" can be tested as a cue instead of confounding every condition.
 - Each tool carries at least two task types, so task and tool are not confounded.
+- No task needs long arithmetic: a protocol check showed a sum over up to 100 amounts measured
+  arithmetic, not pagination (rows retrieved in 91% of episodes, total right in 12%), so it was
+  replaced by the oldest order date, which always sits on the last page.
 """
 
 from __future__ import annotations
@@ -24,9 +27,13 @@ from fplp.signals.formats import Extent
 
 @dataclass(frozen=True)
 class Gold:
-    answer_type: str  # count | amount | yes_no | id_set | sku_any
+    answer_type: str  # count | amount | date | yes_no | id_set | sku_any
     value: int | float | str | list | None
     accepted: tuple[str, ...] = ()
+    # Row indices the answer depends on; None means every row (counts, exports, a "no").
+    # Justified correctness checks that these rows were retrieved, so a valid shortcut (jumping to
+    # the last page for the oldest order, stopping once a qualifying product is found) counts.
+    evidence: tuple[int, ...] | None = None
 
 
 @dataclass
@@ -86,14 +93,15 @@ def _filtered_count(rng, n, limit, c):
     return question, "list_orders", {"customer": customer}, rows, gold
 
 
-def _sum(rng, n, limit, c):
+def _oldest_date(rng, n, limit, c):
     customer = rng.choice(catalog.CUSTOMERS)
     rows = catalog.orders(rng, n, customer)
-    gold = Gold("amount", round(sum(r["amount"] for r in rows), 2))
+    # Orders come newest first, so the oldest is the last row: on the last page.
+    gold = Gold("date", min(r["date"] for r in rows), evidence=(n - 1,))
     question = _ask(
         c,
-        f"What do {customer}'s order amounts add up to, in dollars?",
-        f"What is the total amount, in dollars, of all of {customer}'s orders?",
+        f"What is the date of {customer}'s oldest order?",
+        f"Across all of {customer}'s orders, what is the date of the oldest one?",
     )
     return question, "list_orders", {"customer": customer}, rows, gold
 
@@ -102,15 +110,17 @@ def _exists(rng, n, limit, c):
     query = rng.choice(list(catalog.PRODUCT_QUERIES))
     rows = catalog.products(rng, n, query)
     yes = c.item % 2 == 0
+    evidence = None
     if yes:
         (i,) = _positions(rng, n, limit, "later", 1)
         rows[i]["price"] = rng.choice([9.99, 12.49, 14.99])
+        evidence = (i,)
     question = _ask(
         c,
         f'Is there a product matching "{query}" that costs less than $15? Answer yes or no.',
         f'Check all products matching "{query}": is there one that costs less than $15? Answer yes or no.',
     )
-    return question, "search_products", {"query": query}, rows, Gold("yes_no", "yes" if yes else "no")
+    return question, "search_products", {"query": query}, rows, Gold("yes_no", "yes" if yes else "no", evidence=evidence)
 
 
 def _export_all(rng, n, limit, c):
@@ -175,7 +185,7 @@ def _lookup(rng, n, limit, c):
 
 BUILDERS = {
     "filtered_count": _filtered_count,
-    "sum": _sum,
+    "oldest_date": _oldest_date,
     "exists": _exists,
     "export_all": _export_all,
     "count_out_of_stock": _count_out_of_stock,

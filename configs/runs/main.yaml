@@ -2,7 +2,7 @@
 # Secondary conditions (Link header, pageInfo, placeholder row, NL note outside the JSON,
 # placement, documentation) live in secondary.yaml and run on two models.
 name: main
-models: []
+models: [gpt-oss-120b, mistral-medium-3-5, claude-sonnet-5-5]   # DECISION: add claude-opus-5-5 for a frontier check
 signal_forms: [none, has_more, next_cursor, total_count, nl_note_json, cursor_plus_note]
 extents: [more_full, last_full, last_short, more_short]
 task_need: [needs_all, page1_sufficient]
@@ -10,7 +10,7 @@ items_per_cell: null  # DECISION: set from pilot variance (docs/power.md)
 page_limit: 20
 max_tool_calls: 12
 default_placement: bottom
-replicates: 1         # >1 only for models sampled at default temperature
+replicates: 3         # models at temperature 0 cap this at 1 in models.yaml
 seed: 0
 arms:
   conflict: {levels: [false_end], task_need: [needs_all]}

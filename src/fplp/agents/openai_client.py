@@ -2,7 +2,9 @@
 models and hosted providers that expose that interface.
 
 vLLM must be started with tool calling enabled (`--enable-auto-tool-choice` and the
-`--tool-call-parser` that matches the model family).
+`--tool-call-parser` that matches the model family). Provider-specific request fields go in
+`extra_body`, for example OpenRouter's `provider` routing (to pin one host, so results do not
+depend on which host served a request) and `reasoning` effort.
 """
 
 from __future__ import annotations
@@ -12,7 +14,7 @@ import os
 
 from openai import OpenAI
 
-from fplp.agents.base import ModelClient, Session, ToolCall, Turn
+from fplp.agents.base import ModelClient, RateLimiter, Session, ToolCall, Turn
 
 
 class OpenAICompatibleClient(ModelClient):
@@ -26,12 +28,16 @@ class OpenAICompatibleClient(ModelClient):
         seed: int | None = None,
         max_tokens: int | None = None,
         max_retries: int = 6,
+        extra_body: dict | None = None,
+        max_rpm: float | None = None,
     ):
         self.name = name
+        self.limiter = RateLimiter(max_rpm)
         self.model_id = model_id
         self.temperature = temperature
         self.seed = seed
         self.max_tokens = max_tokens
+        self.extra_body = extra_body
         # vLLM accepts any key; "EMPTY" is its convention.
         self.client = OpenAI(
             base_url=base_url, api_key=os.environ.get(api_key_env) or "EMPTY", max_retries=max_retries
@@ -50,7 +56,7 @@ class _OpenAISession(Session):
             {"role": "user", "content": user},
         ]
 
-    def _create(self, tool_choice: str = "auto") -> Turn:
+    def request_kwargs(self, tool_choice: str = "auto") -> dict:
         o = self.owner
         kwargs: dict = {
             "model": o.model_id,
@@ -64,7 +70,13 @@ class _OpenAISession(Session):
             kwargs["seed"] = o.seed
         if o.max_tokens is not None:
             kwargs["max_tokens"] = o.max_tokens
-        response = o.client.chat.completions.create(**kwargs)
+        if o.extra_body:
+            kwargs["extra_body"] = o.extra_body
+        return kwargs
+
+    def _create(self, tool_choice: str = "auto") -> Turn:
+        self.owner.limiter.wait()
+        response = self.owner.client.chat.completions.create(**self.request_kwargs(tool_choice))
         choice = response.choices[0]
         message = choice.message
         self.messages.append(message.model_dump(exclude_none=True))
@@ -76,7 +88,10 @@ class _OpenAISession(Session):
                 arguments = {"_unparsed": tc.function.arguments}
             calls.append(ToolCall(tc.id, tc.function.name, arguments))
         usage = response.usage
+        extra = message.model_extra or {}
+        reasoning = extra.get("reasoning") or extra.get("reasoning_content") or ""
         return Turn(
+            reasoning=reasoning if isinstance(reasoning, str) else "",
             text=message.content or "",
             tool_calls=calls,
             stop_reason=choice.finish_reason,

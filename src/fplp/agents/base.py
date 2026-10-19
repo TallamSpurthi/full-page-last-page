@@ -6,8 +6,28 @@ content (for example reasoning blocks) is passed back unchanged.
 
 from __future__ import annotations
 
+import threading
+import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+
+
+class RateLimiter:
+    """Space requests evenly to stay under a requests-per-minute limit, across worker threads."""
+
+    def __init__(self, per_minute: float | None):
+        self.interval = 60.0 / per_minute if per_minute else 0.0
+        self._lock = threading.Lock()
+        self._next = 0.0
+
+    def wait(self) -> None:
+        if not self.interval:
+            return
+        with self._lock:
+            now = time.monotonic()
+            slot = max(now, self._next)
+            self._next = slot + self.interval
+        time.sleep(max(0.0, slot - now))
 
 
 @dataclass
@@ -24,6 +44,7 @@ class Turn:
     stop_reason: str | None = None
     tokens_in: int = 0
     tokens_out: int = 0
+    reasoning: str = ""  # reasoning text the provider returns, if any (for diagnosis only)
 
 
 class Session(ABC):

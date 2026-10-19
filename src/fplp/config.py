@@ -6,6 +6,7 @@ because a typo in a run config would otherwise change the experiment without not
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import yaml
@@ -30,7 +31,7 @@ ARM_LEVELS = {
 }
 MODEL_KEYS = {
     "name", "provider", "family", "model_id", "base_url", "api_key_env", "temperature", "seed",
-    "effort", "max_tokens", "max_retries", "policy", "snapshot",
+    "effort", "max_tokens", "max_retries", "policy", "snapshot", "extra_body", "replicates", "max_rpm", "price_in", "price_out",
 }
 PROVIDERS = {"anthropic", "openai_compatible", "scripted"}
 
@@ -101,3 +102,22 @@ def load_models(path: str | Path) -> dict[str, dict]:
             raise ConfigError(f"{path}: duplicate model name {m['name']!r}")
         models[m["name"]] = m
     return models
+
+
+def load_env_file(path: str | Path = ".env") -> list[str]:
+    """Set KEY=VALUE pairs from a .env file into os.environ, without overriding variables that
+    are already set. Returns the keys it set. Blank lines and # comments are skipped."""
+    path = Path(path)
+    if not path.is_file():
+        return []
+    loaded = []
+    for line in path.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip().removeprefix("export ").strip(), value.strip().strip("'\"")
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded

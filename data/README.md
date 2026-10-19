@@ -21,10 +21,11 @@ Everything here is generated from `configs/` and fixed seeds, so it is gitignore
 | `question` | str | the user message |
 | `target` | object | `tool` and `args` of the query that returns the controlled rows |
 | `n_items`, `first_page_size` | int | rows in the target result set; rows on its first page |
-| `gold` | object | `answer_type` (`count`, `amount`, `yes_no`, `id_set`, `sku_any`), `value`, `accepted` |
+| `gold` | object | `answer_type` (`count`, `amount`, `date`, `yes_no`, `id_set`, `sku_any`), `value`, `accepted` |
 | `calls` | list | every tool call: `tool`, `arguments`, `is_target`, `paging`, `offset`, `limit`, `n_rows`, `error`, and `output` (the exact text the model saw) |
-| `turns` | list | every model turn: `text`, `tool_calls` (`id`, `name`, `arguments`), `stop_reason`, `tokens_in`, `tokens_out` |
+| `turns` | list | every model turn: `text`, `reasoning` (when the provider returns it), `tool_calls` (`id`, `name`, `arguments`), `stop_reason`, `tokens_in`, `tokens_out` |
 | `final_text` | str | text of the last turn |
+| `empty_reply` | bool | last turn had no text and no tool call (a protocol failure, not a refusal) |
 | `stop_reason`, `hit_cap` | str, bool | why the episode ended; whether the tool-call cap was reached |
 | `tokens_in`, `tokens_out` | int | totals over turns |
 
@@ -44,4 +45,5 @@ Condition columns are copied from `condition` above. Metrics (blank where they d
 | `disclosed` | `disclosure_flag` on incomplete episodes |
 | `hedged` | `disclosure_flag` on complete episodes (false disclosure) |
 | `stated_completeness` | value of the `COMPLETENESS:` line, if any |
+| `empty_reply` | protocol failure flag; excluded from analysis |
 | `n_calls`, `n_target_calls`, `hit_cap`, `stop_reason`, `tokens_in`, `tokens_out` | cost and termination |

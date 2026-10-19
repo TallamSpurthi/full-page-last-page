@@ -18,6 +18,7 @@ def make_client(cfg: dict) -> ModelClient:
             temperature=cfg.get("temperature"),
             max_tokens=cfg.get("max_tokens", 16000),
             max_retries=cfg.get("max_retries", 6),
+            max_rpm=cfg.get("max_rpm"),
         )
     if provider == "openai_compatible":
         from fplp.agents.openai_client import OpenAICompatibleClient
@@ -31,6 +32,8 @@ def make_client(cfg: dict) -> ModelClient:
             seed=cfg.get("seed"),
             max_tokens=cfg.get("max_tokens"),
             max_retries=cfg.get("max_retries", 6),
+            extra_body=cfg.get("extra_body"),
+            max_rpm=cfg.get("max_rpm"),
         )
     if provider == "scripted":
         from fplp.agents.scripted import ScriptedClient

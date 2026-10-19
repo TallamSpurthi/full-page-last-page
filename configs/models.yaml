@@ -1,29 +1,75 @@
 # One entry per model. Run configs refer to models by `name`.
-# Target: at least 3 families (2-3 open-weight 7-14B models via vLLM, 2-3 hosted API models).
-# Record exact model IDs and snapshot dates here before pre-registering; the paper reports them.
+# Target: at least 3 families spanning mid-tier to strong, to avoid floor and ceiling effects.
+# Record the snapshot date each model was first run; the paper reports model IDs and dates.
 #
 # Providers:
-#   anthropic          models served through the Anthropic SDK. Some reject non-default
-#                      temperature (see the provider docs); leave `temperature` unset for those
-#                      and fix `effort` explicitly.
-#   openai_compatible  vLLM (set base_url) or any hosted Chat Completions-compatible endpoint.
+#   anthropic          models served through the Anthropic SDK (ANTHROPIC_API_KEY). Some reject
+#                      non-default temperature; leave `temperature` unset for those, fix `effort`
+#                      explicitly, and let the run config's `replicates` repeat each item.
+#   openai_compatible  any Chat Completions-compatible endpoint: OpenRouter, a hosted provider,
+#                      or vLLM. `extra_body` carries provider-specific fields.
 #   scripted           no API calls; deterministic policies for testing the harness.
+#
+# `replicates` caps the run config's replicates for one model (1 for models run at temperature 0).
+# `max_rpm` spaces requests to stay under a provider's requests-per-minute limit.
+# `price_in` / `price_out`: USD per million tokens (checked 2026-10-19), used by `fplp cost`.
 models:
   - {name: scripted-follow, provider: scripted, policy: follow_all, family: test}
   - {name: scripted-never, provider: scripted, policy: never_follow, family: test}
   - {name: scripted-if-full, provider: scripted, policy: follow_if_full, family: test}
   - {name: scripted-signal, provider: scripted, policy: follow_signal, family: test}
 
-  # Examples (uncomment and fill in):
-  # - name: hosted-model-a
-  #   provider: anthropic
-  #   model_id: <model-id>
-  #   effort: medium
-  #   family: <family>
-  # - name: open-model-a
-  #   provider: openai_compatible
-  #   model_id: <hf-model-id>
-  #   base_url: http://localhost:8000/v1
-  #   temperature: 0
-  #   seed: 0
-  #   family: <family>
+  # Mid-tier, open-weight. Shown to read a full first page as the last (cuga-agent #750).
+  # Pinned to one full-precision host on OpenRouter so every episode is served the same way.
+  # Host choice (tested 2026-10-19, 5 multi-page episodes each): deepinfra/bf16 and groq dropped
+  # the model's tool call into its reasoning in 5/5 and 4/5 episodes (empty reply mid-pagination);
+  # crusoe/bf16, akashml/bf16 and cerebras/fp16 completed 5/5.
+  - name: gpt-oss-120b
+    provider: openai_compatible
+    family: openai-oss
+    model_id: openai/gpt-oss-120b
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    temperature: 0
+    seed: 0
+    replicates: 1
+    max_rpm: 90        # the Crusoe host returned 429s at 8 parallel workers
+    price_in: 0.05     # Crusoe endpoint on OpenRouter
+    price_out: 0.25
+    extra_body:
+      provider: {order: [crusoe/bf16], allow_fallbacks: false, require_parameters: true}
+      reasoning: {effort: medium}   # DECISION: the model's default; fix explicitly either way
+
+  # Mid-tier. Also shown to fail in cuga-agent #750. First-party host only.
+  - name: mistral-medium-3-5
+    provider: openai_compatible
+    family: mistral
+    model_id: mistralai/mistral-medium-3-5
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    temperature: 0
+    seed: 0
+    replicates: 1
+    max_rpm: 18        # OpenRouter caps new accounts at 20 requests/minute on this model
+    price_in: 1.50
+    price_out: 7.50
+    extra_body:
+      provider: {order: [mistral], allow_fallbacks: false, require_parameters: true}
+
+  # Strong. Called directly rather than through a router. Rejects non-default temperature.
+  - name: claude-sonnet-5-5
+    provider: anthropic
+    family: anthropic
+    model_id: claude-sonnet-5-5
+    effort: high        # DECISION: the model's default; fix explicitly either way
+    price_in: 2.00
+    price_out: 10.00
+
+  # Optional frontier check, on a subset if the budget is tight. Rejects non-default temperature.
+  - name: claude-opus-5-5
+    provider: anthropic
+    family: anthropic
+    model_id: claude-opus-5-5
+    effort: medium      # DECISION: the model's default; fix explicitly either way
+    price_in: 4.00
+    price_out: 20.00

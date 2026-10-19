@@ -31,7 +31,7 @@ DEFAULT_RATES = {
     "placeholder_row": (0.60, 0.20, 0.10),
     "cursor_plus_note": (0.65, 0.15, 0.10),
 }
-TASKS = {"needs_all": ["filtered_count", "sum", "exists", "export_all"], "page1_sufficient": ["name_one", "lookup"]}
+TASKS = {"needs_all": ["filtered_count", "oldest_date", "exists", "export_all"], "page1_sufficient": ["name_one", "lookup"]}
 CELLS = [("needs_all", "more_full", 0), ("page1_sufficient", "more_full", 1), ("needs_all", "last_full", 2)]
 
 

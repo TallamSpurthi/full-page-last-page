@@ -45,6 +45,8 @@ def _item_key(df: pd.DataFrame) -> pd.Series:
 
 def needed_episodes(df: pd.DataFrame) -> pd.DataFrame:
     mask = df["fetch_needed"].astype(bool) if "fetch_needed" in df else df["task_need"] == "needs_all"
+    if "empty_reply" in df:
+        mask &= df["empty_reply"] == 0  # protocol failures are not decisions to stop
     return df[(df["arm"] == "core") & mask]
 
 

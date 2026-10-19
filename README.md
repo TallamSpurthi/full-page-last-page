@@ -12,7 +12,7 @@ The harness, analysis and paper draft are built and tested with scripted models 
 
 ```sh
 make setup                      # uv sync with dev and provider extras
-cp .env.example .env            # add API keys
+cp .env.example .env            # add API keys; `fplp run` reads .env
 make check                      # lint + tests
 make run RUN=smoke              # scripted models, no API calls
 make analyze RUN=smoke          # score, rates, go/no-go, figure
@@ -23,6 +23,7 @@ A first real-model check, once a model is defined in `configs/models.yaml`:
 ```sh
 uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5
 uv run fplp show data/raw/pilot/<name>.jsonl --n 3
+uv run fplp cost data/raw/pilot --project configs/runs/main.yaml   # budget from real token counts
 ```
 
 `fplp --help` lists every command; `make help` lists every target.
@@ -53,6 +54,7 @@ src/fplp/
   run.py                `fplp run`
   metrics.py            episode metrics; `fplp score`
   show.py               `fplp show`: transcripts for qualitative review
+  cost.py               `fplp cost`: token use, cost, and projections for a planned run
   analysis/             rates, go/no-go, regression, figure, disclosure, simulation, power
 tests/                  unit and end-to-end tests (scripted models, simulated data)
 data/                   episode logs and scored tables (generated, gitignored)

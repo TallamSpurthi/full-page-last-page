@@ -41,3 +41,34 @@ def test_run_score_show(tmp_path, capsys):
     cli.main(["score", str(raw / "smoke"), "--out", str(tmp_path / "scored.csv")])
     cli.main(["show", str(log), "--n", "1"])
     assert "FINAL ANSWER" in capsys.readouterr().out
+
+
+def test_model_replicate_cap(tmp_path):
+    models = tmp_path / "models.yaml"
+    models.write_text("models:\n  - {name: s3, provider: scripted, policy: follow_all}\n"
+                      "  - {name: s1, provider: scripted, policy: follow_all, replicates: 1}\n")
+    cfg = tmp_path / "rep.yaml"
+    cfg.write_text("name: rep\nmodels: [s3, s1]\nsignal_forms: [none]\ntask_need: [needs_all]\n"
+                   "items_per_cell: 2\nreplicates: 3\n")
+    cli.main(["run", str(cfg), "--models-file", str(models), "--out-dir", str(tmp_path / "raw"),
+              "--env-file", str(tmp_path / "none.env")])
+    count = {m: len((tmp_path / "raw" / "rep" / f"{m}.jsonl").read_text().splitlines()) for m in ("s3", "s1")}
+    assert count == {"s3": 6, "s1": 2}
+
+
+def test_cost_and_error_cleanup(tmp_path, capsys):
+    from fplp.run import _drop_resolved_errors
+
+    err = tmp_path / "m.errors.jsonl"
+    err.write_text('{"episode_id": "a"}\n{"episode_id": "b"}\n')
+    _drop_resolved_errors(err, {"a"})
+    assert err.read_text() == '{"episode_id": "b"}\n'
+    _drop_resolved_errors(err, {"a", "b"})
+    assert not err.exists()
+
+    models = tmp_path / "models.yaml"
+    models.write_text("models:\n  - {name: s, provider: scripted, policy: follow_all, price_in: 1.0, price_out: 2.0}\n")
+    log = tmp_path / "s.jsonl"
+    log.write_text('{"model": "s", "tokens_in": 1000000, "tokens_out": 500000}\n')
+    cli.main(["cost", str(log), "--models-file", str(models)])
+    assert "2.00" in capsys.readouterr().out

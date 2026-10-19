@@ -11,6 +11,7 @@ COMMANDS = {
     "run": ("fplp.run", "run every condition in a config against each model"),
     "score": ("fplp.metrics", "score episode logs into one CSV row per episode"),
     "show": ("fplp.show", "print episode transcripts for qualitative review"),
+    "cost": ("fplp.cost", "token use and cost per model; projects a planned run's cost"),
     "rates": ("fplp.analysis.rates", "per-cell rates with bootstrap 95% CIs"),
     "go-no-go": ("fplp.analysis.go_no_go", "apply the pilot decision rules"),
     "model": ("fplp.analysis.model", "logistic regression of fetching on signal form"),
@@ -41,6 +42,7 @@ def main(argv: list[str] | None = None) -> None:
     if command not in COMMANDS:
         print(f"fplp: unknown command {command!r}\n\n{usage()}", file=sys.stderr)
         raise SystemExit(2)
+    sys.stdout.reconfigure(line_buffering=True)  # progress shows up promptly in logs and background runs
     sys.argv[0] = f"fplp {command}"  # so each command's argparse usage line reads "fplp <command>"
     importlib.import_module(COMMANDS[command][0]).main(rest)
 

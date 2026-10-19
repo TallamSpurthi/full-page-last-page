@@ -17,7 +17,7 @@ class TaskNeed(StrEnum):
 
 TASK_NEED = {
     "filtered_count": TaskNeed.NEEDS_ALL,
-    "sum": TaskNeed.NEEDS_ALL,
+    "oldest_date": TaskNeed.NEEDS_ALL,
     "exists": TaskNeed.NEEDS_ALL,
     "export_all": TaskNeed.NEEDS_ALL,
     "count_out_of_stock": TaskNeed.NEEDS_ALL,

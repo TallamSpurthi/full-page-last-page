@@ -44,6 +44,9 @@ def test_answer_placement(make_condition, item):
         assert len(marked) == spec.gold.value
         assert min(marked) < limit and max(marked) >= limit
 
+    oldest = build_episode(make_condition("has_more", "oldest_date", item))
+    assert oldest.gold.value == oldest.rows[-1]["date"] and len(oldest.rows) > limit
+
     name_one = build_episode(make_condition("has_more", "name_one", item))
     assert sum(r["in_stock"] for r in name_one.rows[: limit // 2]) >= 2
 

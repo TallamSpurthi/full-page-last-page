@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import anthropic
 
-from fplp.agents.base import ModelClient, Session, ToolCall, Turn
+from fplp.agents.base import ModelClient, RateLimiter, Session, ToolCall, Turn
 
 
 class AnthropicClient(ModelClient):
@@ -24,8 +24,10 @@ class AnthropicClient(ModelClient):
         temperature: float | None = None,
         max_tokens: int = 16000,
         max_retries: int = 6,
+        max_rpm: float | None = None,
     ):
         self.name = name
+        self.limiter = RateLimiter(max_rpm)
         self.model_id = model_id
         self.effort = effort
         self.temperature = temperature
@@ -62,10 +64,12 @@ class _AnthropicSession(Session):
             kwargs["temperature"] = o.temperature
         if tool_choice:
             kwargs["tool_choice"] = tool_choice
+        o.limiter.wait()
         response = o.client.messages.create(**kwargs)
         # Append the full content, not just text, so thinking blocks go back unchanged.
         self.messages.append({"role": "assistant", "content": response.content})
         return Turn(
+            reasoning="".join(getattr(b, "thinking", "") or "" for b in response.content if b.type == "thinking"),
             text="".join(b.text for b in response.content if b.type == "text"),
             tool_calls=[
                 ToolCall(b.id, b.name, dict(b.input)) for b in response.content if b.type == "tool_use"
