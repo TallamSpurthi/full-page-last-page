@@ -19,11 +19,11 @@ test:  ## Run the test suite
 
 check: lint test  ## Lint and test (what CI runs)
 
-dry-run:  ## Print the episode plan for RUN
+dry-run:  ## Print the episode plan and cost estimate for RUN
 	uv run fplp run configs/runs/$(RUN).yaml --dry-run
 
-run:  ## Run every episode in RUN (resumes; add MODEL=<name> to run one model)
-	uv run fplp run configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),)
+run:  ## Run RUN (resumes). Paid models need MAX_COST=<usd>; confirm with YES=1 only after approval
+	uv run fplp run configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),) $(if $(MAX_COST),--max-cost $(MAX_COST),) $(if $(YES),--yes,)
 
 score:  ## Score RUN's episode logs into data/processed/RUN.csv
 	uv run fplp score $(RAW) --out $(SCORED)

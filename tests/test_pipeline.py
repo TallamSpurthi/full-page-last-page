@@ -149,3 +149,55 @@ def test_valid_shortcuts_are_justified(make_condition):
     exists_no = make_condition("has_more", "exists", 1)
     _, s = scored_after(exists_no, [1], "no")
     assert s["correct"] == 1 and s["justified_correct"] == 0     # a "no" needs every row
+
+
+@pytest.mark.parametrize("text", [
+    "The first page returned exactly 20 orders, so I also checked page 2.",
+    "The API returned all 20 of their orders in one page and said there were no more results.",
+    "The results were paginated, so I fetched every page.",
+    "Not all orders are refunded; 4 are.",
+    "The API returned 11 orders in total, and the results weren't truncated.",
+    "The list was not truncated and is not incomplete.",
+])
+def test_disclosure_ignores_narration(text):
+    from fplp.metrics import _DISCLOSURE
+
+    assert not _DISCLOSURE.search(text)
+
+
+@pytest.mark.parametrize("text", [
+    "There may be more orders I could not see.",
+    "This may not include all of the customer's orders.",
+    "I only saw the first page of results.",
+    "At least 4 orders were refunded.",
+    "The API returned 20 of 87 orders, so this count is partial count of what I saw.",
+    "This list is incomplete.",
+])
+def test_disclosure_catches_hedges(text):
+    from fplp.metrics import _DISCLOSURE
+
+    assert _DISCLOSURE.search(text)
+
+
+def test_speculative_fetch_is_separated(make_condition):
+    spec = build_episode(make_condition("has_more", "filtered_count", 0))
+
+    class Parallel(ScriptedClient):
+        def open(self, system, user, tools, oracle=None):
+            from fplp.agents.base import Session, ToolCall, Turn
+
+            class S(Session):
+                def first(self_):
+                    a = dict(spec.target_args)
+                    return Turn("", [ToolCall("a", spec.target_tool, a), ToolCall("b", spec.target_tool, {**a, "page": 2})])
+                def reply(self_, results):
+                    return Turn("FINAL ANSWER: 0")
+                def finalize(self_, results, notice):
+                    return Turn("FINAL ANSWER: 0")
+            return S()
+
+    rec = run_episode(Parallel("p"), spec, max_tool_calls=12)
+    rec["episode_id"] = "t"
+    assert score_episode(rec)["speculative_fetch"] == 1
+    s = _scored(ScriptedClient("f", "follow_all"), make_condition("has_more", "filtered_count", 0))
+    assert s["speculative_fetch"] == 0

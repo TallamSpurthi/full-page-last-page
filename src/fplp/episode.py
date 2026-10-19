@@ -42,6 +42,7 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
         for tc in turns[-1].tool_calls:
             if len(api.calls) < max_tool_calls:
                 results.append((tc, api.call(tc.name, tc.arguments)))
+                api.calls[-1]["turn"] = len(turns)  # 1-based turn that issued the call
             else:
                 hit_cap = True
                 results.append((tc, LIMIT_RESULT))

@@ -26,3 +26,6 @@ dist/
 
 # Smoke-run outputs (scripted models) are not results
 results/**/smoke_*
+
+# Local spending record
+data/spend-ledger.jsonl

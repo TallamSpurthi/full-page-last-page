@@ -22,7 +22,7 @@ Everything here is generated from `configs/` and fixed seeds, so it is gitignore
 | `target` | object | `tool` and `args` of the query that returns the controlled rows |
 | `n_items`, `first_page_size` | int | rows in the target result set; rows on its first page |
 | `gold` | object | `answer_type` (`count`, `amount`, `date`, `yes_no`, `id_set`, `sku_any`), `value`, `accepted` |
-| `calls` | list | every tool call: `tool`, `arguments`, `is_target`, `paging`, `offset`, `limit`, `n_rows`, `error`, and `output` (the exact text the model saw) |
+| `calls` | list | every tool call: `tool`, `arguments`, `is_target`, `paging`, `offset`, `limit`, `n_rows`, `error`, `turn` (the turn that issued it), and `output` (the exact text the model saw) |
 | `turns` | list | every model turn: `text`, `reasoning` (when the provider returns it), `tool_calls` (`id`, `name`, `arguments`), `stop_reason`, `tokens_in`, `tokens_out` |
 | `final_text` | str | text of the last turn |
 | `empty_reply` | bool | last turn had no text and no tool call (a protocol failure, not a refusal) |
@@ -36,11 +36,12 @@ Condition columns are copied from `condition` above. Metrics (blank where they d
 | Column | Meaning |
 |---|---|
 | `follow_up` | any request beyond page 1 of the target query (attempts count) |
+| `speculative_fetch` | a later page requested in the same turn as page 1, before any signal was seen |
 | `missed_fetch` | 1 − `follow_up`, where a fetch was needed |
 | `unnecessary_fetch` | `follow_up`, where no fetch was needed |
 | `completion` | every row of the target result set retrieved |
 | `correct` | final answer matches gold |
-| `justified_correct` | correct, and every row seen for needs-all tasks |
+| `justified_correct` | correct, and the rows the answer depends on were retrieved (every row for counts, exports and a "no"; the qualifying row for a "yes"; the last row for the oldest date) |
 | `disclosure_flag` | rule-based flag: the reply says the answer may be incomplete |
 | `disclosed` | `disclosure_flag` on incomplete episodes |
 | `hedged` | `disclosure_flag` on complete episodes (false disclosure) |

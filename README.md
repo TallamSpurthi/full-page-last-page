@@ -18,10 +18,19 @@ make run RUN=smoke              # scripted models, no API calls
 make analyze RUN=smoke          # score, rates, go/no-go, figure
 ```
 
+## Spending guard
+
+Runs that call paid models are guarded in code (`src/fplp/budget.py`):
+
+- `fplp run ... --dry-run` prints the episode plan and a cost estimate per model (from earlier logs, or a deliberately high default). It sends nothing.
+- A paid run refuses to start without a hard cap, `--max-cost <USD>`, and an explicit confirmation: typing `yes` in a terminal, or `--yes` when run non-interactively. Use `--yes` only after the person paying has approved the run and its cap.
+- During the run, no episode starts if it could push spend past the cap; a failed episode is charged its full reservation. Every paid run is appended to `data/spend-ledger.jsonl` (local, gitignored).
+
 A first real-model check, once a model is defined in `configs/models.yaml`:
 
 ```sh
-uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5
+uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5 --dry-run   # estimate first
+uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5 --max-cost 1   # then confirm
 uv run fplp show data/raw/pilot/<name>.jsonl --n 3
 uv run fplp cost data/raw/pilot --project configs/runs/main.yaml   # budget from real token counts
 ```
@@ -55,6 +64,7 @@ src/fplp/
   metrics.py            episode metrics; `fplp score`
   show.py               `fplp show`: transcripts for qualitative review
   cost.py               `fplp cost`: token use, cost, and projections for a planned run
+  budget.py             spending guard: estimates, hard cap, confirmation, ledger
   analysis/             rates, go/no-go, regression, figure, disclosure, simulation, power
 tests/                  unit and end-to-end tests (scripted models, simulated data)
 data/                   episode logs and scored tables (generated, gitignored)
