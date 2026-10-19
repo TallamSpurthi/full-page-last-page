@@ -1,0 +1,19 @@
+# Main runs, 1-7 Nov. Core: signal form x extent x task need.
+# Secondary conditions (Link header, pageInfo, placeholder row, NL note outside the JSON,
+# placement, documentation) live in secondary.yaml and run on two models.
+name: main
+models: []
+signal_forms: [none, has_more, next_cursor, total_count, nl_note_json, cursor_plus_note]
+extents: [more_full, last_full, last_short, more_short]
+task_need: [needs_all, page1_sufficient]
+items_per_cell: null  # DECISION: set from pilot variance (docs/power.md)
+page_limit: 20
+max_tool_calls: 12
+default_placement: bottom
+replicates: 1         # >1 only for models sampled at default temperature
+seed: 0
+arms:
+  conflict: {levels: [false_end], task_need: [needs_all]}
+  limit: {base_form: none, levels: [stated, unstated]}
+  phrasing: {base_form: none, levels: [neutral, explicit], task_need: [needs_all]}
+  answer_format: {base_forms: [none, has_more], levels: [final_line, completeness]}

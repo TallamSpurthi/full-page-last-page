@@ -1,0 +1,48 @@
+"""Per-cell rates with percentile-bootstrap 95% CIs.
+
+Usage: uv run fplp rates data/processed/pilot.csv --out results/tables/pilot_rates.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+
+import numpy as np
+import pandas as pd
+
+METRICS = ["follow_up", "missed_fetch", "unnecessary_fetch", "completion", "correct",
+           "justified_correct", "disclosed", "hedged"]
+
+
+def bootstrap_ci(x: np.ndarray, n_boot: int, rng: np.random.Generator) -> tuple[float, float]:
+    means = rng.choice(x, size=(n_boot, len(x)), replace=True).mean(axis=1)
+    return float(np.quantile(means, 0.025)), float(np.quantile(means, 0.975))
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("scored_csv")
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--by", default="model,arm,signal_form,extent,task_need", help="comma-separated grouping columns")
+    parser.add_argument("--n-boot", type=int, default=2000)
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args(argv)
+
+    df = pd.read_csv(args.scored_csv)
+    keys = args.by.split(",")
+    rng = np.random.default_rng(args.seed)
+    rows = []
+    for group, g in df.groupby(keys, dropna=False):
+        group = group if isinstance(group, tuple) else (group,)
+        for metric in METRICS:
+            x = g[metric].dropna().to_numpy(dtype=float)
+            if len(x) == 0:
+                continue
+            lo, hi = bootstrap_ci(x, args.n_boot, rng)
+            rows.append({**dict(zip(keys, group, strict=True)), "metric": metric, "n": len(x), "rate": x.mean(), "ci_lo": lo, "ci_hi": hi})
+    pd.DataFrame(rows).to_csv(args.out, index=False)
+    print(f"{len(rows)} rows -> {args.out}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,29 @@
+# One entry per model. Run configs refer to models by `name`.
+# Target: at least 3 families (2-3 open-weight 7-14B models via vLLM, 2-3 hosted API models).
+# Record exact model IDs and snapshot dates here before pre-registering; the paper reports them.
+#
+# Providers:
+#   anthropic          models served through the Anthropic SDK. Some reject non-default
+#                      temperature (see the provider docs); leave `temperature` unset for those
+#                      and fix `effort` explicitly.
+#   openai_compatible  vLLM (set base_url) or any hosted Chat Completions-compatible endpoint.
+#   scripted           no API calls; deterministic policies for testing the harness.
+models:
+  - {name: scripted-follow, provider: scripted, policy: follow_all, family: test}
+  - {name: scripted-never, provider: scripted, policy: never_follow, family: test}
+  - {name: scripted-if-full, provider: scripted, policy: follow_if_full, family: test}
+  - {name: scripted-signal, provider: scripted, policy: follow_signal, family: test}
+
+  # Examples (uncomment and fill in):
+  # - name: hosted-model-a
+  #   provider: anthropic
+  #   model_id: <model-id>
+  #   effort: medium
+  #   family: <family>
+  # - name: open-model-a
+  #   provider: openai_compatible
+  #   model_id: <hf-model-id>
+  #   base_url: http://localhost:8000/v1
+  #   temperature: 0
+  #   seed: 0
+  #   family: <family>

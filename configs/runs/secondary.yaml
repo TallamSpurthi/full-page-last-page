@@ -1,0 +1,14 @@
+# Secondary conditions, run on two models and reported briefly.
+name: secondary
+models: []
+signal_forms: [link_header, page_info, placeholder_row, nl_note]
+extents: [more_full, last_full]
+task_need: [needs_all, page1_sufficient]
+items_per_cell: null
+page_limit: 20
+max_tool_calls: 12
+default_placement: bottom
+seed: 0
+arms:
+  placement: {base_form: has_more, levels: [top, bottom]}
+  documentation: {base_form: has_more, levels: [documented, undocumented]}

@@ -1,0 +1,49 @@
+"""Single entry point: `fplp <command> [options]`. Each command's `--help` lists its options."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+
+from fplp import __version__
+
+COMMANDS = {
+    "run": ("fplp.run", "run every condition in a config against each model"),
+    "score": ("fplp.metrics", "score episode logs into one CSV row per episode"),
+    "show": ("fplp.show", "print episode transcripts for qualitative review"),
+    "rates": ("fplp.analysis.rates", "per-cell rates with bootstrap 95% CIs"),
+    "go-no-go": ("fplp.analysis.go_no_go", "apply the pilot decision rules"),
+    "model": ("fplp.analysis.model", "logistic regression of fetching on signal form"),
+    "figure": ("fplp.analysis.figure", "headline figure: fetch when needed vs. past a last page"),
+    "disclosure": ("fplp.analysis.disclosure", "sample replies for labeling; check the disclosure flag"),
+    "simulate": ("fplp.analysis.simulate", "simulate scored episodes with known effects"),
+    "power": ("fplp.analysis.power", "power of the pilot decision rules by items per cell"),
+}
+
+
+def usage() -> str:
+    width = max(map(len, COMMANDS))
+    lines = [f"usage: fplp <command> [options]   (fplp {__version__})", "", "commands:"]
+    lines += [f"  {name:<{width}}  {desc}" for name, (_, desc) in COMMANDS.items()]
+    lines += ["", "Run `fplp <command> --help` for a command's options."]
+    return "\n".join(lines)
+
+
+def main(argv: list[str] | None = None) -> None:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(usage())
+        return
+    if argv[0] in ("-V", "--version"):
+        print(__version__)
+        return
+    command, rest = argv[0], argv[1:]
+    if command not in COMMANDS:
+        print(f"fplp: unknown command {command!r}\n\n{usage()}", file=sys.stderr)
+        raise SystemExit(2)
+    sys.argv[0] = f"fplp {command}"  # so each command's argparse usage line reads "fplp <command>"
+    importlib.import_module(COMMANDS[command][0]).main(rest)
+
+
+if __name__ == "__main__":
+    main()
