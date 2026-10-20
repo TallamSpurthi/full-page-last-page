@@ -88,7 +88,7 @@ def test_capcheck_config_forces_the_final_answer_at_the_cap(tmp_path):
 
     root = Path(__file__).resolve().parents[1]
     cfg = (root / "configs" / "runs" / "capcheck.yaml").read_text().replace(
-        "models: [gpt-oss-120b, claude-sonnet-5-5]", "models: [scripted-follow]")
+        "models: [gpt-oss-120b, claude-sonnet-5-5, nemotron-3-super]", "models: [scripted-follow]")
     (tmp_path / "capcheck.yaml").write_text(cfg)
     cli.main(["run", str(tmp_path / "capcheck.yaml"), "--models-file", str(root / "configs" / "models.yaml"),
               "--out-dir", str(tmp_path / "raw"), "--env-file", str(tmp_path / "none.env")])

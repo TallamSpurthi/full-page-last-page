@@ -74,3 +74,25 @@ models:
     effort: medium      # fixed explicitly; not part of the confirmatory set
     price_in: 4.00
     price_out: 20.00
+
+  # Exploratory, not confirmatory (added 20 Oct 2026, before the pilot): a second open-weight family.
+  # NVIDIA Nemotron 3 Super, a 120B hybrid MoE with 12B active parameters. Runs the main design in
+  # configs/runs/exploratory.yaml and is reported separately; it counts toward no verdict. Pinned to
+  # DeepInfra's bf16 endpoint, the only full-precision host for it on OpenRouter (dekallm/fp8 does not
+  # accept tool_choice; crusoe/fp8 costs about five times more). Checked live with nemotron-check.yaml
+  # and capcheck.yaml before use.
+  - name: nemotron-3-super
+    provider: openai_compatible
+    family: nvidia
+    model_id: nvidia/nemotron-3-super-120b-a12b
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY
+    temperature: 0
+    seed: 0
+    replicates: 1
+    max_rpm: 60        # a starting value; lower it if the host returns 429s
+    price_in: 0.085    # DeepInfra endpoint on OpenRouter (checked 2026-10-20)
+    price_out: 0.40
+    extra_body:
+      provider: {order: [deepinfra/bf16], allow_fallbacks: false, require_parameters: true}
+      reasoning: {enabled: true}   # fixed explicitly: the other models reason too

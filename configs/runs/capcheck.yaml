@@ -3,7 +3,7 @@
 # that follows has_more to page 2 hits the cap, gets the limit notice, and must answer with tool use
 # disabled (tool_choice none). Pass: every episode that hits the cap ends with a non-empty final reply.
 name: capcheck
-models: [gpt-oss-120b, claude-sonnet-5-5]
+models: [gpt-oss-120b, claude-sonnet-5-5, nemotron-3-super]
 signal_forms: [has_more]
 extents: [more_full]
 task_need: [needs_all]
