@@ -26,6 +26,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from fplp.analysis.common import analysis_sample
+
 INK = "#0b0b0b"
 INK_MUTED = "#52514e"
 GRID = "#e4e3df"
@@ -70,7 +72,8 @@ def _masks(d: pd.DataFrame) -> tuple[pd.Series, pd.Series, str]:
 
 def points(df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
-    d = df[df["arm"] == "core"]
+    d = analysis_sample(df)  # the pre-registered exclusions: refusals and empty replies
+    d = d[(d["arm"] == "core") & (d["settled_on_page1"] == 0)]  # as in the fetch tests
     ymask, xmask, _ = _masks(d)
     rows = []
     for form in sorted(d["signal_form"].unique()):

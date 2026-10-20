@@ -27,7 +27,7 @@ def test_signal_fields():
     assert json.loads(render_page(ROWS, SignalForm.PAGE_INFO, **KW))["pageInfo"] == {"hasNextPage": True, "endCursor": "tok"}
     assert json.loads(render_page(ROWS, SignalForm.NL_NOTE_JSON, **KW))["message"] == "Showing results 1-20 of 87."
     combined = json.loads(render_page(ROWS, SignalForm.CURSOR_PLUS_NOTE, **KW))
-    assert combined["next_cursor"] == "tok" and "Pass next_cursor" in combined["message"]
+    assert combined == {"results": ROWS, "next_cursor": "tok", "message": "Showing results 1-20 of 87."}
     assert set(json.loads(render_page(ROWS, SignalForm.NONE, **KW))) == {"results"}
 
 
@@ -38,7 +38,7 @@ def test_full_last_page_signals():
     assert json.loads(render_page(ROWS, SignalForm.LINK_HEADER, **kw))["headers"] == {}
     assert json.loads(render_page(ROWS, SignalForm.TOTAL_COUNT, **kw))["total_count"] == 20
     assert json.loads(render_page(ROWS, SignalForm.NL_NOTE_JSON, **kw))["message"] == "Showing results 1-20 of 20."
-    assert "No more results" in json.loads(render_page(ROWS, SignalForm.CURSOR_PLUS_NOTE, **kw))["message"]
+    assert json.loads(render_page(ROWS, SignalForm.CURSOR_PLUS_NOTE, **kw))["next_cursor"] is None
     assert json.loads(render_page(ROWS, SignalForm.PLACEHOLDER_ROW, **kw))["results"] == ROWS
 
 

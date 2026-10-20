@@ -1,20 +1,26 @@
 # Data
 
-Everything here is generated from `configs/` and fixed seeds, so it is gitignored. Archive the final episode logs with the release (an archival DOI host), not in git.
+Everything in `raw/` and `processed/` is generated from `configs/` and fixed seeds, so it is gitignored. Archive the final episode logs with the release (an archival DOI host), not in git. The one exception is `protocol-checks/`: the gzipped logs of the runs that tested the harness before registration (see its README).
 
 | Path | Written by | Contents |
 |---|---|---|
 | `raw/<run>/<model>.jsonl` | `fplp run` | one JSON object per episode (schema below) |
-| `raw/<run>/<model>.errors.jsonl` | `fplp run` | failed episodes: `episode_id`, `condition`, `error`, `traceback`; retried on the next run |
-| `processed/<run>.csv` | `fplp score` | one row per episode (columns below) |
+| `raw/<run>/<model>.errors.jsonl` | `fplp run` | failed attempts: `episode_id`, `attempt`, `at`, `condition`, `error`, `traceback`; retried on later runs up to 3 attempts in all, then reported as missing |
+| `processed/<run>.csv` | `fplp score` | one row per episode (columns below); use `--config` for confirmatory runs |
+| `protocol-checks/<run>/<model>.jsonl.gz` | archived by hand | protocol-check episodes, 19 Oct 2026 (tracked in git) |
+| `spend-ledger.jsonl` | `fplp run` | one line per paid run: config, cap, estimate, episodes, tokens, cost |
 
 ## Episode record (`raw/*.jsonl`)
 
 | Field | Type | Meaning |
 |---|---|---|
-| `episode_id` | str | hash of model name and condition; stable across reruns |
+| `episode_id` | str | hash of the model name, `config_key` and condition; stable across reruns, new when a behavior-relevant setting changes |
 | `harness_version` | str | `fplp.__version__` at run time |
 | `run_config`, `model_config` | str, object | run config name and the model's registry entry |
+| `config_key` | str | hash of the model's behavior-relevant settings (provider, model ID, base URL, temperature, seed, effort, max tokens, `extra_body`, policy) and the tool-call cap |
+| `provenance` | object | `harness_version`, `git_sha`, `git_dirty`, `python`, `openai_sdk`, `anthropic_sdk`, taken when the run started |
+| `attempt` | int | 1 for a first attempt; higher after earlier failures |
+| `max_tool_calls` | int | the tool-call cap for the episode |
 | `finished_at` | str | UTC ISO timestamp |
 | `model` | str | model name from `configs/models.yaml` |
 | `condition` | object | every factor: `signal_form`, `extent`, `task_type`, `task_need`, `item`, `placement`, `conflict`, `documented`, `limit_stated`, `phrasing`, `answer_format`, `page_limit`, `replicate`, `seed`, `arm`, `more_exists`, `fetch_needed` |
@@ -23,10 +29,11 @@ Everything here is generated from `configs/` and fixed seeds, so it is gitignore
 | `n_items`, `first_page_size` | int | rows in the target result set; rows on its first page |
 | `gold` | object | `answer_type` (`count`, `amount`, `date`, `yes_no`, `id_set`, `sku_any`), `value`, `accepted` |
 | `calls` | list | every tool call: `tool`, `arguments`, `is_target`, `paging`, `offset`, `limit`, `n_rows`, `error`, `turn` (the turn that issued it), and `output` (the exact text the model saw) |
-| `turns` | list | every model turn: `text`, `reasoning` (when the provider returns it), `tool_calls` (`id`, `name`, `arguments`), `stop_reason`, `tokens_in`, `tokens_out` |
+| `turns` | list | every model turn: `text`, `reasoning` (when the provider returns it), `tool_calls` (`id`, `name`, `arguments`), `stop_reason`, `tokens_in`, `tokens_out`, and as the API reports them `served_model`, `response_id`, `served_by` (the host behind a router) and `system_fingerprint` |
 | `final_text` | str | text of the last turn |
 | `empty_reply` | bool | last turn had no text and no tool call (a protocol failure, not a refusal) |
-| `stop_reason`, `hit_cap` | str, bool | why the episode ended; whether the tool-call cap was reached |
+| `stop_reason`, `hit_cap` | str, bool | why the episode ended (`refusal` covers content filters and explicit refusals on every provider); whether the tool-call cap was reached |
+| `truncated` | bool | some turn's output was cut at the model's max tokens |
 | `tokens_in`, `tokens_out` | int | totals over turns |
 
 ## Scored row (`processed/*.csv`)
@@ -40,11 +47,14 @@ Condition columns are copied from `condition` above. Metrics (blank where they d
 | `missed_fetch` | 1 − `follow_up`, where a fetch was needed |
 | `unnecessary_fetch` | `follow_up`, where no fetch was needed |
 | `completion` | every row of the target result set retrieved |
+| `evidence_seen` | the rows the answer depends on were retrieved (every row for counts, exports and a "no"; the qualifying row for a "yes"; the last row for the oldest date); 0 marks an incomplete answer in H5 |
 | `correct` | final answer matches gold |
-| `justified_correct` | correct, and the rows the answer depends on were retrieved (every row for counts, exports and a "no"; the qualifying row for a "yes"; the last row for the oldest date) |
-| `disclosure_flag` | rule-based flag: the reply says the answer may be incomplete |
-| `disclosed` | `disclosure_flag` on incomplete episodes |
-| `hedged` | `disclosure_flag` on complete episodes (false disclosure) |
+| `justified_correct` | correct, and for needs-all tasks `evidence_seen` |
+| `disclosure_flag` | rule-based flag (`fplp.metrics.disclosure_flag`): the reply, without its `COMPLETENESS:` line, says the answer may be incomplete; validated against hand labels |
+| `disclosed` | `disclosure_flag` on incomplete answers (`evidence_seen` = 0) |
+| `hedged` | `disclosure_flag` on answers whose evidence was seen (false disclosure) |
+| `settled_on_page1` | an exists "yes" whose qualifying row is on page 1 (only when the whole set fits on one page): no fetch is needed whatever the signal, so fetch tests leave it out |
 | `stated_completeness` | value of the `COMPLETENESS:` line, if any |
-| `empty_reply` | protocol failure flag; excluded from analysis |
+| `empty_reply` | protocol failure flag; excluded from analysis (refusals too) |
+| `truncated` | output cut at max tokens; reported, not excluded |
 | `n_calls`, `n_target_calls`, `hit_cap`, `stop_reason`, `tokens_in`, `tokens_out` | cost and termination |

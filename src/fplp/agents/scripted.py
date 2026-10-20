@@ -5,6 +5,8 @@ Policies:
 - never_follow: request page 1 only.
 - follow_if_full: request the next page while the last one was full (the row-count heuristic).
 - follow_signal: request the next page while the response's completeness signal says more exist.
+- signal_else_full: follow the signal when the response has one, and the row count when it has none
+  (the pattern the protocol checks showed: signals override the row count, even false ones).
 
 Each answers with gold once it has seen every row and "unknown" otherwise, so correctness tracks
 completion. follow_if_full and follow_signal agree whenever a full page means more rows; the
@@ -18,7 +20,7 @@ import re
 
 from fplp.agents.base import ModelClient, Session, ToolCall, Turn
 
-POLICIES = ("follow_all", "never_follow", "follow_if_full", "follow_signal")
+POLICIES = ("follow_all", "never_follow", "follow_if_full", "follow_signal", "signal_else_full")
 _NOTE = re.compile(r"Showing results (\d+)-(\d+) of (\d+)")
 
 
@@ -50,6 +52,13 @@ def signals_more(tool_output: str, rows_seen: int) -> bool:
         return True
     m = _NOTE.search(tool_output)
     return bool(m and int(m.group(2)) < int(m.group(3)))
+
+
+def has_signal(tool_output: str) -> bool:
+    """Whether the output carries any completeness signal, true or terminal, beyond the bare rows."""
+    body = _body(tool_output)
+    return bool(set(body) - {"results"}) or any(isinstance(r, str) for r in body.get("results", [])) \
+        or bool(_NOTE.search(tool_output))
 
 
 def format_gold(gold) -> str:
@@ -108,6 +117,8 @@ class _ScriptedSession(Session):
             "never_follow": False,
             "follow_if_full": n >= self.spec.condition.page_limit,
             "follow_signal": signals_more(out, self.rows_seen),
+            "signal_else_full": signals_more(out, self.rows_seen) if has_signal(out)
+            else n >= self.spec.condition.page_limit,
         }[self.policy]
         return self._next_page() if more else self._answer()
 

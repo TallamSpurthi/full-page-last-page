@@ -19,7 +19,7 @@ RUN_KEYS = {
     "items_per_cell", "page_limit", "max_tool_calls", "default_placement", "replicates", "seed", "arms",
 }
 REQUIRED_RUN_KEYS = {"name", "signal_forms", "task_need"}
-ARM_KEYS = {"base_form", "base_forms", "levels", "task_need", "extents"}
+ARM_KEYS = {"base_form", "base_forms", "levels", "task_need", "extents", "answer_formats"}
 ARM_LEVELS = {
     "placement": {p.value for p in Placement},
     "documentation": {"documented", "undocumented"},
@@ -76,6 +76,7 @@ def validate_run_config(cfg: dict, *, require_items: bool = False) -> dict:
         _check_values(f"arms.{name}.base_form(s)", base, forms)
         _check_values(f"arms.{name}.task_need", arm.get("task_need", []), needs)
         _check_values(f"arms.{name}.extents", arm.get("extents", []), extents)
+        _check_values(f"arms.{name}.answer_formats", arm.get("answer_formats", []), set(ANSWER_FORMATS))
     return cfg
 
 

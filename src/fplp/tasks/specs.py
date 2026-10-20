@@ -5,13 +5,14 @@ Satisfied by page 1: name_one, lookup (answer on page 1).
 
 - Counts are filtered ("orders with status refunded"), so no total count, note, or placeholder
   row gives the answer away without fetching.
-- Exists is "yes" on even items and "no" on odd ones. A "yes" sits past page 1, so answering
+- Exists alternates "yes" and "no" across its occurrences within each cell. A "yes" sits past page 1, so answering
   without fetching is right only by luck; justified correctness (metrics) catches the luck.
 - Needs-all questions come in a neutral phrasing (default, no "all"/"total") and an explicit
   one, so the word "all" can be tested as a cue instead of confounding every condition.
 - Each tool carries at least two task types, so task and tool are not confounded.
 - No task needs long arithmetic: a protocol check showed a sum over up to 100 amounts measured
-  arithmetic, not pagination (rows retrieved in 91% of episodes, total right in 12%), so it was
+  arithmetic, not pagination (one model retrieved every row in 33 of 40 episodes and gave the right
+  total in 4), so it was
   replaced by the oldest order date, which always sits on the last page.
 """
 
@@ -109,7 +110,7 @@ def _oldest_date(rng, n, limit, c):
 def _exists(rng, n, limit, c):
     query = rng.choice(list(catalog.PRODUCT_QUERIES))
     rows = catalog.products(rng, n, query)
-    yes = c.item % 2 == 0
+    yes = c.variant % 2 == 0  # alternates within every cell, so yes and no balance
     evidence = None
     if yes:
         (i,) = _positions(rng, n, limit, "later", 1)

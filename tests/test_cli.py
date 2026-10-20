@@ -72,3 +72,11 @@ def test_cost_and_error_cleanup(tmp_path, capsys):
     log.write_text('{"model": "s", "tokens_in": 1000000, "tokens_out": 500000}\n')
     cli.main(["cost", str(log), "--models-file", str(models)])
     assert "2.00" in capsys.readouterr().out
+
+
+def test_resume_ignores_a_truncated_last_line(tmp_path):
+    from fplp.run import _done_ids
+
+    log = tmp_path / "m.jsonl"
+    log.write_text('{"episode_id": "a"}\n{"episode_id": "b"}\n{"episode_id": "c", "turns": [')
+    assert _done_ids(log) == {"a", "b"}

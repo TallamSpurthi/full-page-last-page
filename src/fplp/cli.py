@@ -14,6 +14,7 @@ COMMANDS = {
     "cost": ("fplp.cost", "token use and cost per model; projects a planned run's cost"),
     "rates": ("fplp.analysis.rates", "per-cell rates with bootstrap 95% CIs"),
     "go-no-go": ("fplp.analysis.go_no_go", "apply the pilot decision rules"),
+    "hypotheses": ("fplp.analysis.hypotheses", "pre-registered tests of H1 to H5, per model"),
     "model": ("fplp.analysis.model", "logistic regression of fetching on signal form"),
     "figure": ("fplp.analysis.figure", "headline figure: fetch when needed vs. past a last page"),
     "disclosure": ("fplp.analysis.disclosure", "sample replies for labeling; check the disclosure flag"),

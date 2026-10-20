@@ -29,3 +29,7 @@ results/**/smoke_*
 
 # Local spending record
 data/spend-ledger.jsonl
+
+# Coverage reports
+.coverage
+htmlcov/

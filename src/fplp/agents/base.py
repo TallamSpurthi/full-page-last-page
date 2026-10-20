@@ -45,6 +45,12 @@ class Turn:
     tokens_in: int = 0
     tokens_out: int = 0
     reasoning: str = ""  # reasoning text the provider returns, if any (for diagnosis only)
+    # As reported by the API, for provenance: the model that served the request (a router may
+    # resolve an alias), the response id, the host behind a router, and the backend fingerprint.
+    served_model: str | None = None
+    response_id: str | None = None
+    served_by: str | None = None
+    system_fingerprint: str | None = None
 
 
 class Session(ABC):

@@ -77,6 +77,8 @@ class _AnthropicSession(Session):
             stop_reason=response.stop_reason,
             tokens_in=response.usage.input_tokens,
             tokens_out=response.usage.output_tokens,
+            served_model=getattr(response, "model", None),
+            response_id=getattr(response, "id", None),
         )
 
     @staticmethod

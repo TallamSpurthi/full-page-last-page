@@ -6,7 +6,7 @@ Target: WWW 2027 (research track, paper due 25 Oct 2026; short-paper fallback 9/
 
 ## Status
 
-The harness, analysis and paper draft are built and tested with scripted models (`make check`). Nothing has been run against a real model yet. Design defaults awaiting sign-off are in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md).
+The harness, analysis and paper draft are built and tested with scripted models and simulated data (`make check`). On 19 Oct 2026 the harness was checked against three real models; those protocol-check logs are in [data/protocol-checks/](data/protocol-checks/) and are not results. No pilot or main-study episode has been run. The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md).
 
 ## Quickstart
 
@@ -40,9 +40,9 @@ uv run fplp cost data/raw/pilot --project configs/runs/main.yaml   # budget from
 ## Pipeline
 
 1. **Configure.** Models live in `configs/models.yaml`; each experiment is a run config in `configs/runs/` (factor levels, items per cell, arms). Configs are validated strictly: unknown keys and misspelled levels are errors.
-2. **Run.** `fplp run` expands the config into conditions, runs every episode for each model, and appends one JSON line per episode to `data/raw/<run>/<model>.jsonl`. Reruns skip finished episodes; failures are logged and retried.
-3. **Score.** `fplp score` writes one row per episode to `data/processed/<run>.csv` ([data/README.md](data/README.md) documents both formats).
-4. **Analyze.** `fplp rates`, `go-no-go`, `model`, `figure` write to `results/` ([docs/analysis.md](docs/analysis.md)).
+2. **Run.** `fplp run` expands the config into conditions, runs every episode for each model, and appends one JSON line per episode to `data/raw/<run>/<model>.jsonl`. Reruns skip finished episodes; failures are logged and retried, up to three attempts in all.
+3. **Score.** `fplp score --config <run config>` writes one row per planned episode to `data/processed/<run>.csv`, drops duplicates and episodes from other settings, and reports missing episodes and mixed code versions ([data/README.md](data/README.md) documents both formats).
+4. **Analyze.** `fplp hypotheses`, `go-no-go`, `rates`, `model`, `figure` write to `results/` ([docs/analysis.md](docs/analysis.md)).
 5. **Write.** The manuscript is kept outside this repository, in `../Manuscript/` next to it; every number it reports comes from `results/`.
 
 ## Layout
@@ -65,19 +65,21 @@ src/fplp/
   show.py               `fplp show`: transcripts for qualitative review
   cost.py               `fplp cost`: token use, cost, and projections for a planned run
   budget.py             spending guard: estimates, hard cap, confirmation, ledger
-  analysis/             rates, go/no-go, regression, figure, disclosure, simulation, power
+  provenance.py         code and environment versions stored with every episode
+  analysis/             hypotheses, go/no-go, rates, regression, figure, disclosure, simulation, power
 tests/                  unit and end-to-end tests (scripted models, simulated data)
-data/                   episode logs and scored tables (generated, gitignored)
+data/                   episode logs and scored tables (generated, gitignored); protocol-check logs
 results/                tables and figures cited by the paper
 docs/                   signal taxonomy, analysis notes, power analysis, related-work tracker
-prereg/                 pre-registration (commit before the main runs)
+prereg/                 pre-registration (committed before the pilot)
 ```
 
 ## Reproducibility
 
 - Rows, task items and cursors are derived from fixed seeds; the same config and seed produce the same episodes.
-- Every episode record stores the harness version, the model's registry entry, the full condition, every tool output the model saw, and the full turn log.
-- `uv.lock` pins dependencies. Models sampled at default temperature (where temperature 0 is not accepted) are replicated rather than assumed deterministic.
+- Every episode record stores the git commit (and whether the working tree had uncommitted changes), the SDK and Python versions, the model's registry entry, the full condition, every tool output the model saw, and the full turn log, including the model and host that served each turn.
+- Episode ids hash the model's behavior-relevant settings, so changing a setting starts a fresh set of episodes instead of mixing settings on resume.
+- `uv.lock` pins dependencies (CI fails if it is out of date) and `.python-version` pins the interpreter. A model sampled at its default temperature (where temperature 0 is not accepted) runs once per item, for cost; the paper reports this as a limitation, and `replicates` in a run config adds repeats if the budget allows.
 
 ## Anonymity, citation and license
 

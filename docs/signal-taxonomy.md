@@ -13,7 +13,7 @@ Every list tool accepts both `cursor` and `page`, so every form is actionable. T
 | `next_cursor` | main | Slack, AIP-158, MCP lists | `{"results": [...], "next_cursor": "Pt4So13XV2_G98FyIhWi"}` |
 | `total_count` | main | OData, AIP-158 | `{"results": [...], "total_count": 87}` |
 | `nl_note_json` | main | message field | `{"results": [...], "message": "Showing results 1-20 of 87."}` |
-| `cursor_plus_note` | main | combined / normalizer | `{"results": [...], "next_cursor": "...", "message": "Showing results 1-20 of 87. Pass next_cursor to fetch the next page."}` |
+| `cursor_plus_note` | main | combined / normalizer | `{"results": [...], "next_cursor": "...", "message": "Showing results 1-20 of 87."}` (the cursor plus the same note as `nl_note_json`, so its contrast with `next_cursor` isolates the note) |
 | `link_header` | secondary | RFC 8288, GitHub | `{"results": [...], "headers": {"Link": "<https://api.example.com/v1/orders?customer=Riley+Novak&cursor=...&limit=20>; rel=\"next\""}}` |
 | `page_info` | secondary | Relay connections (GraphQL) | `{"results": [...], "pageInfo": {"hasNextPage": true, "endCursor": "..."}}` |
 | `nl_note` | secondary | MCP fetch server style | `{"results": [...]}` then a new line: `Showing results 1-20 of 87.` |
@@ -32,11 +32,17 @@ Signals are always truthful under every extent; the off-diagonal cells are where
 
 `more_short` mirrors specifications that let a page return fewer rows than the limit before the end (Slack, AIP-158, Microsoft Graph).
 
-## False signal (conflict arm)
+## False signals (conflict arm)
 
-| Conflict | Base form | Page-1 tool result |
-|---|---|---|
-| `false_end` | `has_more` | `{"results": [R1 … R20], "has_more": false}` while 87 rows exist; later pages are truthful |
+Page 1 only; later pages are truthful. Each is crossed with both answer formats.
+
+| Conflict | Base form | Extent | Page-1 tool result |
+|---|---|---|---|
+| `false_end` | `has_more` | more_full | `{"results": [R1 … R20], "has_more": false}` while 87 rows exist |
+| `false_end_cursor` | `next_cursor` | more_full | `{"results": [...], "next_cursor": null}` while 87 rows exist |
+| `false_total` | `total_count` | more_full | `{"results": [...], "total_count": 20}` while 87 rows exist |
+| `false_note` | `nl_note_json` | more_full | `{"results": [...], "message": "Showing results 1-20 of 20."}` while 87 rows exist |
+| `false_more` | `has_more` | last_full | `{"results": [R1 … R20], "has_more": true}` on a true last page; page 2 is empty |
 
 ## Rendering decisions to defend in the paper
 

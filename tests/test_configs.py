@@ -86,3 +86,8 @@ def test_rate_limiter_spaces_requests():
     start = time.monotonic()
     unlimited.wait()
     assert time.monotonic() - start < 0.05
+
+
+def test_conflict_answer_formats_are_validated():
+    with pytest.raises(ConfigError):
+        validate_run_config({**BASE, "arms": {"conflict": {"levels": ["false_end"], "answer_formats": ["complete"]}}})

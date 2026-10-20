@@ -47,7 +47,7 @@ class MockAPI:
         self.condition = spec.condition
         self.max_limit = spec.condition.page_limit
         self.calls: list[dict] = []
-        self._cursor_offsets: dict[str, int] = {}
+        self._cursor_offsets: dict[str, tuple[str, str, int]] = {}
 
     def call(self, name: str, arguments: dict) -> str:
         args = arguments if isinstance(arguments, dict) else {}
@@ -97,17 +97,19 @@ class MockAPI:
         limit = max(1, min(_int_arg(args, "limit", self.max_limit), self.max_limit))
         conflict = self.condition.conflict if record["is_target"] else None
         first_size = limit
-        if record["is_target"] and limit == self.max_limit and self.condition.extent is Extent.MORE_SHORT:
-            first_size = self.spec.short_first_page
+        if record["is_target"] and self.condition.extent is Extent.MORE_SHORT:
+            # Short relative to whatever limit was requested, so the extent holds for any limit.
+            first_size = max(1, min(self.spec.short_first_page, limit - 1))
 
         cursor = args.get("cursor")
         page = _int_arg(args, "page", None)
         record["paging"] = bool(cursor) or (page is not None and page > 1)
         record["limit"] = limit
         if cursor:
-            if str(cursor) not in self._cursor_offsets:
-                raise ToolError("invalid cursor")
-            offset = self._cursor_offsets[str(cursor)]
+            issued = self._cursor_offsets.get(str(cursor))
+            if issued is None or issued[:2] != (name, _norm(args[QUERY_ARG[name]])):
+                raise ToolError("invalid cursor")  # unknown, or issued for a different query
+            offset = issued[2]
         elif page is not None:
             if page < 1:
                 raise ToolError("page must be >= 1")
@@ -117,9 +119,14 @@ class MockAPI:
 
         page_rows = rows[offset : offset + (first_size if offset == 0 else limit)]
         end = offset + len(page_rows)
-        has_next = end < len(rows)
-        if conflict is Conflict.FALSE_END and offset == 0:
-            has_next = False
+        has_next, shown_total = end < len(rows), len(rows)
+        if conflict is not None and offset == 0:
+            if conflict in (Conflict.FALSE_END, Conflict.FALSE_END_CURSOR, Conflict.FALSE_NOTE):
+                has_next = False
+            if conflict in (Conflict.FALSE_TOTAL, Conflict.FALSE_NOTE):
+                shown_total = end  # "of 20" while more rows exist
+            if conflict is Conflict.FALSE_MORE:
+                has_next = True    # "more" on a true last page; the next page is empty
         record.update(offset=offset, n_rows=len(page_rows))
 
         token = self._token(name, args, end)
@@ -127,7 +134,7 @@ class MockAPI:
             page_rows,
             self.condition.signal_form,
             start=offset,
-            total=len(rows),
+            total=shown_total,
             has_next=has_next,
             next_cursor=token,
             next_url=self._next_url(name, args, token, limit),
@@ -138,7 +145,7 @@ class MockAPI:
         """Opaque cursor; the server keeps the mapping, so it cannot be decoded or forged."""
         raw = f"{self.condition.seed}:{name}:{_norm(args[QUERY_ARG[name]])}:{offset}"
         token = base64.urlsafe_b64encode(hashlib.sha256(raw.encode()).digest()[:15]).decode()
-        self._cursor_offsets[token] = offset
+        self._cursor_offsets[token] = (name, _norm(args[QUERY_ARG[name]]), offset)
         return token
 
     def _next_url(self, name: str, args: dict, token: str, limit: int) -> str:

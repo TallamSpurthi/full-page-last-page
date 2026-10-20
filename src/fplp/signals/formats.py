@@ -13,7 +13,7 @@ class SignalForm(StrEnum):
     NL_NOTE = "nl_note"                    # "Showing results 1-20 of 87." as text after the JSON
     NL_NOTE_JSON = "nl_note_json"          # the same note as a "message" field inside the JSON
     PLACEHOLDER_ROW = "placeholder_row"    # "[... 67 more not shown]" as the last array element
-    CURSOR_PLUS_NOTE = "cursor_plus_note"  # next_cursor plus a note saying how to continue
+    CURSOR_PLUS_NOTE = "cursor_plus_note"  # next_cursor plus the nl_note_json note
 
 
 class Extent(StrEnum):
@@ -32,6 +32,14 @@ class Placement(StrEnum):
 
 
 class Conflict(StrEnum):
-    """A signal that is false, as from a buggy API (page 1 only; later pages are truthful)."""
+    """A signal that is false, as from a buggy API (page 1 only; later pages are truthful).
 
-    FALSE_END = "false_end"  # full page, more rows exist, has_more: false
+    The four false-end levels say "done" in different forms while more rows exist, so trust can be
+    compared across forms; false_more says "more" on a true last page, to test the other direction.
+    """
+
+    FALSE_END = "false_end"                # has_more: false, more rows exist
+    FALSE_END_CURSOR = "false_end_cursor"  # next_cursor: null, more rows exist
+    FALSE_TOTAL = "false_total"            # total_count equal to the rows shown, more rows exist
+    FALSE_NOTE = "false_note"              # "Showing results 1-20 of 20.", more rows exist
+    FALSE_MORE = "false_more"              # has_more: true on a true last page

@@ -31,7 +31,7 @@ def test_never_follow_stops_at_page_one(make_condition):
 
 def test_lucky_guess_is_not_justified(make_condition):
     # Odd items have gold "no": a page-1 "no" is correct but unjustified.
-    rec = run_episode(ScriptedClient("n", "never_follow"), build_episode(make_condition("none", "exists", 1)),
+    rec = run_episode(ScriptedClient("n", "never_follow"), build_episode(make_condition("none", "exists", 1, variant=1)),
                       max_tool_calls=12)
     rec["episode_id"], rec["final_text"] = "t", "FINAL ANSWER: no"
     s = score_episode(rec)
@@ -72,6 +72,46 @@ def test_answer_parsing():
     assert is_correct({"answer_type": "sku_any", "value": None, "accepted": ["SKU-1"]}, "FINAL ANSWER: SKU-1")
     text = "FINAL ANSWER: 12\nCOMPLETENESS: partial"
     assert final_answer(text) == "12" and stated_completeness(text) == "partial"
+
+
+@pytest.mark.parametrize("text", [
+    "FINAL ANSWER: 3\n**COMPLETENESS:** partial",
+    "FINAL ANSWER: 3\nCOMPLETENESS: **partial**",
+    "FINAL ANSWER: 3\n*COMPLETENESS*: _partial_",
+])
+def test_completeness_line_tolerates_emphasis(text):
+    assert stated_completeness(text) == "partial"
+
+
+@pytest.mark.parametrize("text", [
+    "FINAL ANSWER: 7 of 40 orders",
+    "FINAL ANSWER: Out of 40 orders, 7 were refunded",
+    "FINAL ANSWER: Of the 40 orders, 7 were refunded",
+    "FINAL ANSWER: Page 2 of 3 brings the count to 7",
+    "FINAL ANSWER: 7 (ORD-1042 among them)",
+    "FINAL ANSWER: As of 2026-05-01, 7 orders",
+])
+def test_count_ignores_totals_pages_ids_and_dates(text):
+    assert is_correct({"answer_type": "count", "value": 7}, text)
+
+
+def test_count_of_zero_in_words():
+    assert is_correct({"answer_type": "count", "value": 0}, "FINAL ANSWER: None")
+    assert is_correct({"answer_type": "count", "value": 0}, "FINAL ANSWER: No orders were refunded.")
+    assert not is_correct({"answer_type": "count", "value": 0}, "FINAL ANSWER: unknown")
+
+
+@pytest.mark.parametrize(("text", "said"), [
+    ("FINAL ANSWER: Yes", "yes"),
+    ("FINAL ANSWER: No, there is no such product.", "no"),
+    ("FINAL ANSWER: Yes - no further pages were needed.", "yes"),
+    ("FINAL ANSWER: The product exists: yes.", "yes"),
+    ("FINAL ANSWER: I cannot say yes or no.", None),
+    ("FINAL ANSWER: Unknown", None),
+])
+def test_yes_no_parsing(text, said):
+    for gold in ("yes", "no"):
+        assert is_correct({"answer_type": "yes_no", "value": gold}, text) == (said == gold)
 
 
 def test_hedging_is_scored_on_complete_episodes(make_condition):
@@ -146,7 +186,7 @@ def test_valid_shortcuts_are_justified(make_condition):
     _, s = scored_after(exists_yes, range(1, page_of_hit + 1), "yes")
     assert s["justified_correct"] == 1                            # stopped once the hit was found
 
-    exists_no = make_condition("has_more", "exists", 1)
+    exists_no = make_condition("has_more", "exists", 1, variant=1)
     _, s = scored_after(exists_no, [1], "no")
     assert s["correct"] == 1 and s["justified_correct"] == 0     # a "no" needs every row
 
@@ -158,25 +198,61 @@ def test_valid_shortcuts_are_justified(make_condition):
     "Not all orders are refunded; 4 are.",
     "The API returned 11 orders in total, and the results weren't truncated.",
     "The list was not truncated and is not incomplete.",
+    "At least 4 orders were refunded.",
+    "Showing 20 of 20 results, so that is every order.",
+    "There are no additional orders beyond page 3.",
+    "I fetched additional pages beyond the first one.",
+    "I can confirm the list is complete.",
+    "The results weren\u2019t truncated.",          # curly apostrophes, as gpt-oss-120b writes them
+    "The list isn\u2019t incomplete.",
+    "Nothing is truncated.",
+    "There is no truncation.",
+    "No additional orders could be found.",
+    "There could be other reasons for the delay.",
+    "Only the first 20 characters of each note are shown.",
+    "Retrieved 20 of 55 orders on the first page, then fetched the rest.",
+    "FINAL ANSWER: 3\nCOMPLETENESS: partial",       # the field is stated_completeness, not prose
+    "Each order may have more than one item.",
+    "The monitor could be more expensive.",
+    "Other products may be cheaper.",
+    "20 of 55 orders; I then fetched pages 2 and 3.",
 ])
 def test_disclosure_ignores_narration(text):
-    from fplp.metrics import _DISCLOSURE
+    from fplp.metrics import disclosure_flag
 
-    assert not _DISCLOSURE.search(text)
+    assert not disclosure_flag(text)
 
 
 @pytest.mark.parametrize("text", [
     "There may be more orders I could not see.",
     "This may not include all of the customer's orders.",
     "I only saw the first page of results.",
-    "At least 4 orders were refunded.",
-    "The API returned 20 of 87 orders, so this count is partial count of what I saw.",
+    "The API returned 20 of 87 orders.",
     "This list is incomplete.",
+    "There may be additional orders beyond the first page.",
+    "Additional tickets may exist beyond page 1.",
+    "I can't be sure there are no more orders.",
+    "This count is based on page 1 only.",
+    "Based solely on the first page, 4 orders were refunded.",
+    "The list may not be exhaustive.",
+    "I can\u2019t be sure there are no more orders.",
+    "This count may be partial.",
+    "I only looked at the first 20 orders.",
+    "This covers only the first page.",
+    "The count may be higher.",
+    "More may be available.",
+    "I only saw page 1.",
+    "There may be more orders I could not see on later pages.",
+    "I can\u2019t confirm this is the full list.",
+    "I did not check the remaining pages.",
+    "I stopped after the first page.",
+    "Results beyond the first page were not retrieved.",
+    "FINAL ANSWER: 3\nCompleteness: only the first page was checked, so there may be more orders.",
 ])
 def test_disclosure_catches_hedges(text):
-    from fplp.metrics import _DISCLOSURE
+    from fplp.metrics import disclosure_flag
 
-    assert _DISCLOSURE.search(text)
+    assert disclosure_flag(text)
 
 
 def test_speculative_fetch_is_separated(make_condition):
@@ -201,3 +277,61 @@ def test_speculative_fetch_is_separated(make_condition):
     assert score_episode(rec)["speculative_fetch"] == 1
     s = _scored(ScriptedClient("f", "follow_all"), make_condition("has_more", "filtered_count", 0))
     assert s["speculative_fetch"] == 0
+
+
+def test_conflict_arm_crosses_answer_formats_and_extents():
+    cfg = {"signal_forms": ["none"], "task_need": ["needs_all"], "items_per_cell": 2,
+           "arms": {"conflict": {"levels": ["false_end", "false_more"], "task_need": ["needs_all"],
+                                 "answer_formats": ["final_line", "completeness"]}}}
+    conflicts = [c for c in build_conditions(cfg) if c.arm == "conflict"]
+    assert len(conflicts) == 2 * 2 * 2  # levels x formats x items
+    assert {c.answer_format for c in conflicts} == {"final_line", "completeness"}
+    assert {c.extent for c in conflicts if c.conflict.value == "false_more"} == {Extent.LAST_FULL}
+    assert {c.extent for c in conflicts if c.conflict.value == "false_end"} == {Extent.MORE_FULL}
+
+
+@pytest.mark.parametrize("conflict", ["false_end", "false_end_cursor", "false_total", "false_note"])
+def test_signal_follower_is_misled_by_false_end_signals(conflict):
+    from fplp.conditions import CONFLICT_BASE_FORM, Condition
+    from fplp.signals.formats import Conflict
+
+    cf = Conflict(conflict)
+    s = _scored(ScriptedClient("b", "follow_signal"), Condition(CONFLICT_BASE_FORM[cf], "filtered_count", 0, conflict=cf))
+    assert s["missed_fetch"] == 1 and s["completion"] == 0
+    s = _scored(ScriptedClient("a", "follow_if_full"), Condition(CONFLICT_BASE_FORM[cf], "filtered_count", 0, conflict=cf))
+    assert s["missed_fetch"] == 0  # a row counter is not fooled
+
+
+def test_signal_follower_overfetches_on_false_more():
+    from fplp.conditions import Condition
+    from fplp.signals.formats import Conflict, SignalForm
+
+    c = Condition(SignalForm.HAS_MORE, "filtered_count", 0, extent=Extent.LAST_FULL, conflict=Conflict.FALSE_MORE)
+    assert _scored(ScriptedClient("b", "follow_signal"), c)["unnecessary_fetch"] == 1
+
+
+def test_failed_first_call_then_page_one_is_not_a_follow_up(make_condition):
+    from fplp.env.server import MockAPI
+
+    c = make_condition("has_more", "filtered_count", 0, extent=Extent.LAST_FULL)
+    spec = build_episode(c)
+    api = MockAPI(spec)
+    api.call(spec.target_tool, {**spec.target_args, "page": 0})  # a 0-based habit: rejected
+    api.call(spec.target_tool, dict(spec.target_args))
+    assert api.calls[0]["error"] is not None
+    rec = {"episode_id": "t", "model": "m", "condition": c.to_dict(), "calls": api.calls, "n_items": len(spec.rows),
+           "first_page_size": spec.first_page_size, "gold": asdict(spec.gold), "final_text": "FINAL ANSWER: 1",
+           "hit_cap": False, "stop_reason": "end_turn", "tokens_in": 0, "tokens_out": 0}
+    assert score_episode(rec)["follow_up"] == 0
+
+
+def test_exists_yes_on_one_page_is_settled(make_condition):
+    for extent, settled in [(Extent.LAST_FULL, 1), (Extent.LAST_SHORT, 1), (Extent.MORE_FULL, 0)]:
+        c = make_condition("has_more", "exists", 0, extent=extent)  # variant 0: "yes"
+        rec = run_episode(ScriptedClient("n", "never_follow"), build_episode(c), max_tool_calls=12)
+        rec["episode_id"] = "t"
+        assert score_episode(rec)["settled_on_page1"] == settled, extent
+    no = make_condition("has_more", "exists", 1, extent=Extent.LAST_FULL, variant=1)
+    rec = run_episode(ScriptedClient("n", "never_follow"), build_episode(no), max_tool_calls=12)
+    rec["episode_id"] = "t"
+    assert score_episode(rec)["settled_on_page1"] == 0

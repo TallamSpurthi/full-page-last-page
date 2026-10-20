@@ -97,3 +97,46 @@ def test_free_runs_need_no_cap(tmp_path):
     cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all}"])
     run(tmp_path, cfg, "--model", "s")
     assert len((tmp_path / "raw" / "run" / "s.jsonl").read_text().splitlines()) == 10
+
+
+def test_interrupt_cancels_queued_episodes_and_records_spend(tmp_path, monkeypatch, capsys):
+    import time
+
+    import fplp.run as run_module
+    from fplp.episode import run_episode as real
+
+    calls = []
+
+    def slow(client, spec, max_tool_calls):
+        calls.append(1)
+        time.sleep(0.05)  # long enough that the third episode is still running at the interrupt
+        return real(client, spec, max_tool_calls=max_tool_calls)
+
+    real_as_completed = run_module.as_completed
+
+    def ctrl_c_after_two(fs):  # Ctrl-C reaches the main thread while it waits for results
+        it = real_as_completed(fs)
+        yield next(it)
+        yield next(it)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("fplp.run.run_episode", slow)
+    monkeypatch.setattr("fplp.run.as_completed", ctrl_c_after_two)
+    cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all, price_in: 1.0, price_out: 2.0}"])
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, cfg, "--model", "s", "--max-cost", "5", "--yes")
+    assert exc.value.code == 130
+    assert len(calls) == 3                                   # nothing started after the interrupt
+    written = (tmp_path / "raw" / "run" / "s.jsonl").read_text().splitlines()
+    assert len(written) == 3 and "INTERRUPTED" in capsys.readouterr().out   # the running one was kept
+    ledger = [json.loads(x) for x in (tmp_path / "spend-ledger.jsonl").read_text().splitlines()]
+    assert ledger[-1]["interrupted"] and ledger[-1]["episodes"] == 3 and ledger[-1]["skipped"] == 7
+
+
+def test_truncated_error_line_does_not_stop_a_run(tmp_path):
+    cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all}"])
+    (tmp_path / "raw" / "run").mkdir(parents=True)
+    (tmp_path / "raw" / "run" / "s.errors.jsonl").write_text('{"episode_id": "x"}\n{"episode_id": "y", "trace')
+    run(tmp_path, cfg, "--model", "s")
+    assert len((tmp_path / "raw" / "run" / "s.jsonl").read_text().splitlines()) == 10
+    assert (tmp_path / "raw" / "run" / "s.errors.jsonl").read_text() == '{"episode_id": "x"}\n'

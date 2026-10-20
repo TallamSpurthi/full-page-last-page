@@ -1,4 +1,5 @@
-"""Per-cell rates with percentile-bootstrap 95% CIs.
+"""Per-cell rates with percentile-bootstrap 95% CIs, after the pre-registered exclusions (refusals
+and empty replies; `--keep-empty` keeps empty replies as stops).
 
 Usage: uv run fplp rates data/processed/pilot.csv --out results/tables/pilot_rates.csv
 """
@@ -9,6 +10,8 @@ import argparse
 
 import numpy as np
 import pandas as pd
+
+from fplp.analysis.common import analysis_sample
 
 METRICS = ["follow_up", "missed_fetch", "unnecessary_fetch", "completion", "correct",
            "justified_correct", "disclosed", "hedged"]
@@ -26,9 +29,12 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--by", default="model,arm,signal_form,extent,task_need", help="comma-separated grouping columns")
     parser.add_argument("--n-boot", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--keep-empty", action="store_true", help="keep empty replies as stops (sensitivity)")
     args = parser.parse_args(argv)
 
-    df = pd.read_csv(args.scored_csv)
+    raw = pd.read_csv(args.scored_csv)
+    df = analysis_sample(raw, empty_as_stop=args.keep_empty)
+    print(f"{len(raw) - len(df)} of {len(raw)} episodes excluded")
     keys = args.by.split(",")
     rng = np.random.default_rng(args.seed)
     rows = []

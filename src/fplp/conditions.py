@@ -28,8 +28,15 @@ TASK_NEED = {
 PHRASINGS = ("neutral", "explicit")
 ANSWER_FORMATS = ("final_line", "completeness")
 
-# A false signal is rendered on the form whose field it falsifies.
-CONFLICT_BASE_FORM = {Conflict.FALSE_END: SignalForm.HAS_MORE}
+# A false signal is rendered on the form whose field it falsifies, in the extent where it is false.
+CONFLICT_BASE_FORM = {
+    Conflict.FALSE_END: SignalForm.HAS_MORE,
+    Conflict.FALSE_END_CURSOR: SignalForm.NEXT_CURSOR,
+    Conflict.FALSE_TOTAL: SignalForm.TOTAL_COUNT,
+    Conflict.FALSE_NOTE: SignalForm.NL_NOTE_JSON,
+    Conflict.FALSE_MORE: SignalForm.HAS_MORE,
+}
+CONFLICT_EXTENT = {Conflict.FALSE_MORE: Extent.LAST_FULL}  # all others: MORE_FULL
 
 
 @dataclass(frozen=True)
@@ -47,6 +54,9 @@ class Condition:
     page_limit: int = 20
     replicate: int = 0
     seed: int = 0
+    # Occurrence of this task type within its cell (item // number of task types); it alternates
+    # item-level variants such as the exists task's yes/no, so they balance in every cell.
+    variant: int = 0
     # Not part of identity: the same settings reached from two arms are one episode.
     arm: str = field(default="core", compare=False)
 
@@ -92,6 +102,7 @@ class Condition:
             page_limit=d["page_limit"],
             replicate=d["replicate"],
             seed=d["seed"],
+            variant=d.get("variant", 0),
             arm=d.get("arm", "core"),
         )
 
@@ -101,8 +112,31 @@ class Condition:
         return json.dumps(d, sort_keys=True)
 
 
-def episode_id(model_name: str, condition: Condition) -> str:
-    return hashlib.sha1(f"{model_name}|{condition.identity()}".encode()).hexdigest()[:16]
+DEFAULT_MAX_TOOL_CALLS = 12
+# Model settings that can change what a model does. They are hashed into every episode id, so a run
+# resumed after one of them changes starts fresh instead of mixing settings; prices, request pacing
+# and the replicate cap do not change behavior and are left out.
+BEHAVIOR_KEYS = ("provider", "model_id", "base_url", "temperature", "seed", "effort", "max_tokens",
+                 "extra_body", "policy")
+
+
+def config_key(model_cfg: dict, max_tool_calls: int) -> str:
+    """Short hash of the model's behavior-relevant settings and the episode's tool-call cap."""
+    settings = {k: model_cfg[k] for k in BEHAVIOR_KEYS if model_cfg.get(k) is not None}
+    settings["max_tool_calls"] = max_tool_calls
+    return hashlib.sha1(json.dumps(settings, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def episode_id(model_cfg: dict, condition: Condition, max_tool_calls: int) -> str:
+    key = f"{model_cfg['name']}|{config_key(model_cfg, max_tool_calls)}|{condition.identity()}"
+    return hashlib.sha1(key.encode()).hexdigest()[:16]
+
+
+def planned(model_cfg: dict, conditions: list[Condition], max_tool_calls: int) -> list[tuple[str, Condition]]:
+    """(episode id, condition) for every episode one model runs, after its replicate cap."""
+    cap = model_cfg.get("replicates")  # e.g. 1 for models run at temperature 0
+    return [(episode_id(model_cfg, c, max_tool_calls), c) for c in conditions
+            if cap is None or c.replicate < cap]
 
 
 # One-factor arms: config key -> (Condition field, level parser).
@@ -148,6 +182,7 @@ def build_conditions(cfg: dict) -> list[Condition]:
                     signal_form=form,
                     task_type=tasks[item % len(tasks)],
                     item=item,
+                    variant=item // len(tasks),
                     replicate=rep,
                     arm=arm,
                     **{**base, **overrides},
@@ -169,10 +204,14 @@ def build_conditions(cfg: dict) -> list[Condition]:
         arm_needs = [TaskNeed(x) for x in arm.get("task_need", cfg["task_need"])]
         arm_extents = [Extent(x) for x in arm.get("extents", ["more_full"])]
         if name == "conflict":
+            # Answer formats cross the conflict arm, so the completeness field is tested where
+            # incomplete answers actually occur.
             for level in arm.get("levels", []):
                 cf = Conflict(level)
                 for need in arm_needs:
-                    add("conflict", CONFLICT_BASE_FORM[cf], need, conflict=cf)
+                    for answer_format in arm.get("answer_formats", ["final_line"]):
+                        add("conflict", CONFLICT_BASE_FORM[cf], need, conflict=cf,
+                            extent=CONFLICT_EXTENT.get(cf, Extent.MORE_FULL), answer_format=answer_format)
             continue
         if name not in ARM_FACTORS:
             raise ValueError(f"unknown arm: {name}")

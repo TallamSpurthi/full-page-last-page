@@ -40,8 +40,9 @@ def _signal_fields(
     if form is SignalForm.NL_NOTE_JSON:
         return {"message": text}
     if form is SignalForm.CURSOR_PLUS_NOTE:
-        how = " Pass next_cursor to fetch the next page." if has_next else " No more results."
-        return {"next_cursor": next_cursor if has_next else None, "message": text + how}
+        # The same note as nl_note_json, with no added instruction, so the combination differs from
+        # its parts only by having both.
+        return {"next_cursor": next_cursor if has_next else None, "message": text}
     raise ValueError(f"no JSON signal fields for {form}")
 
 

@@ -1,11 +1,14 @@
 """Logistic regression of follow-up on signal form x task need.
 
-Two specifications, because the analysis model is still an open prereg decision:
+Two specifications:
 
-  mixed  (scoped draft, section 5.5): follow_up ~ signal * task_need + (1|model) + (1|item),
-         fit by variational Bayes (statsmodels BinomialBayesMixedGLM; lme4 is not available).
-  fixed  (shape review, finding 6): model as a fixed effect, optional signal x model term,
-         standard errors clustered by item.
+  fixed  the pre-registered secondary analysis (prereg/PREREGISTRATION.md, section 2), descriptive
+         only: model as a fixed effect, optional signal x model term, standard errors clustered by item.
+  mixed  follow_up ~ signal * task_need + (1|model) + (1|item), fit by variational Bayes (statsmodels
+         BinomialBayesMixedGLM). Kept for comparison, not used for inference: on simulated data it
+         understated uncertainty.
+
+Refusals and empty replies are excluded, as in every pre-registered analysis.
 
 Defaults: core arm, extent more_full (page 1 full and more rows exist), so task need decides
 whether a fetch is needed. Task type enters as a fixed effect, which also absorbs the tool.
@@ -17,13 +20,19 @@ from __future__ import annotations
 
 import argparse
 
+import numpy as np
 import pandas as pd
 import statsmodels.api as sm
 import statsmodels.formula.api as smf
 from statsmodels.genmod.bayes_mixed_glm import BinomialBayesMixedGLM
 
+from fplp.analysis.common import excluded
+
+SEPARATION = 10.0  # |log-odds| beyond this, or an undefined SE, marks a term as not estimable
+
 
 def prepare(df: pd.DataFrame, exclude_forms: list[str], extent: str) -> pd.DataFrame:
+    df = df[~excluded(df)]  # the pre-registered exclusions: refusals and empty replies
     d = df[(df["arm"] == "core") & ~df["signal_form"].isin(exclude_forms)].copy()
     if "extent" in d:
         d = d[d["extent"] == extent]
@@ -67,6 +76,10 @@ def fit_fixed(d: pd.DataFrame, baseline: str, by_model: bool):
         "ci_hi": result.conf_int()[1].values,
         "p": result.pvalues.values,
     })
+    # A cell at 0% or 100% (say, a model that always fetches without a signal) separates the data:
+    # its terms run off to large log-odds with undefined standard errors. They are reported as not
+    # estimable rather than interpreted (prereg section 2).
+    table["estimable"] = np.isfinite(table["se"]) & (table["estimate"].abs() < SEPARATION)
     return result, table
 
 
@@ -105,6 +118,8 @@ def main(argv: list[str] | None = None) -> None:
     else:
         result, table = fit_mixed(d, args.baseline)
     print(result.summary())
+    if "estimable" in table and not table["estimable"].all():
+        print(f"\nNOT ESTIMABLE (separation): {', '.join(table.loc[~table['estimable'], 'term'])}")
     if args.out:
         table.to_csv(args.out, index=False)
         print(f"\ncoefficients -> {args.out}")

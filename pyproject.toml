@@ -16,6 +16,7 @@ dependencies = [
     "pyyaml>=6",
     "pandas>=2",
     "numpy>=1.26",
+    "scipy>=1.11",
     "statsmodels>=0.14",
     "matplotlib>=3.8",
 ]

@@ -25,13 +25,14 @@ dry-run:  ## Print the episode plan and cost estimate for RUN
 run:  ## Run RUN (resumes). Paid models need MAX_COST=<usd>; confirm with YES=1 only after approval
 	uv run fplp run configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),) $(if $(MAX_COST),--max-cost $(MAX_COST),) $(if $(YES),--yes,)
 
-score:  ## Score RUN's episode logs into data/processed/RUN.csv
-	uv run fplp score $(RAW) --out $(SCORED)
+score:  ## Score RUN's planned episodes into data/processed/RUN.csv (reports missing ones)
+	uv run fplp score $(RAW) --config configs/runs/$(RUN).yaml --out $(SCORED)
 
-analyze: score  ## Rates, go/no-go table and headline figure for RUN
+analyze: score  ## Rates, go/no-go, hypothesis tests and headline figure for RUN
 	mkdir -p results/tables results/figures
 	uv run fplp rates $(SCORED) --out results/tables/$(RUN)_rates.csv
 	uv run fplp go-no-go $(SCORED) --out results/tables/$(RUN)_go_no_go.csv
+	uv run fplp hypotheses $(SCORED) --config $(if $(filter main,$(RUN)),configs/runs/main.yaml,none) --out results/tables/$(RUN)_hypotheses.csv
 	uv run fplp figure $(SCORED) --out results/figures/$(RUN)_calibration
 
 clean:  ## Remove caches and build output (keeps data and results)

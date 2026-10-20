@@ -78,6 +78,8 @@ class _OpenAISession(Session):
         self.owner.limiter.wait()
         response = self.owner.client.chat.completions.create(**self.request_kwargs(tool_choice))
         choice = response.choices[0]
+        if choice.finish_reason == "error":  # OpenRouter: the upstream provider failed mid-response
+            raise RuntimeError(f"provider returned finish_reason=error (response {response.id})")
         message = choice.message
         self.messages.append(message.model_dump(exclude_none=True))
         calls = []
@@ -90,13 +92,21 @@ class _OpenAISession(Session):
         usage = response.usage
         extra = message.model_extra or {}
         reasoning = extra.get("reasoning") or extra.get("reasoning_content") or ""
+        # One vocabulary across providers: a content filter or an explicit refusal is "refusal"
+        # (an outcome, not a protocol failure); "length" (output cut at max_tokens) is kept and
+        # flagged as truncation in the episode record.
+        refused = choice.finish_reason == "content_filter" or bool(getattr(message, "refusal", None))
         return Turn(
             reasoning=reasoning if isinstance(reasoning, str) else "",
             text=message.content or "",
             tool_calls=calls,
-            stop_reason=choice.finish_reason,
+            stop_reason="refusal" if refused else choice.finish_reason,
             tokens_in=usage.prompt_tokens if usage else 0,
             tokens_out=usage.completion_tokens if usage else 0,
+            served_model=response.model,
+            response_id=response.id,
+            served_by=(response.model_extra or {}).get("provider"),  # OpenRouter: the host that served it
+            system_fingerprint=response.system_fingerprint,
         )
 
     def _append_results(self, results: list[tuple[ToolCall, str]]) -> None:

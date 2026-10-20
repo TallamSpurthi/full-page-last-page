@@ -18,6 +18,7 @@ models:
   - {name: scripted-never, provider: scripted, policy: never_follow, family: test}
   - {name: scripted-if-full, provider: scripted, policy: follow_if_full, family: test}
   - {name: scripted-signal, provider: scripted, policy: follow_signal, family: test}
+  - {name: scripted-hybrid, provider: scripted, policy: signal_else_full, family: test}
 
   # Mid-tier, open-weight. Shown to read a full first page as the last (cuga-agent #750).
   # Pinned to one full-precision host on OpenRouter so every episode is served the same way.
@@ -38,7 +39,7 @@ models:
     price_out: 0.25
     extra_body:
       provider: {order: [crusoe/bf16], allow_fallbacks: false, require_parameters: true}
-      reasoning: {effort: medium}   # DECISION: the model's default; fix explicitly either way
+      reasoning: {effort: medium}   # the model's default, fixed explicitly (decided 19 Oct 2026)
 
   # Mid-tier. Also shown to fail in cuga-agent #750. First-party host only.
   - name: mistral-medium-3-5
@@ -61,7 +62,7 @@ models:
     provider: anthropic
     family: anthropic
     model_id: claude-sonnet-5-5
-    effort: high        # DECISION: the model's default; fix explicitly either way
+    effort: high        # the model's default, fixed explicitly (decided 19 Oct 2026)
     price_in: 2.00
     price_out: 10.00
 
@@ -70,6 +71,6 @@ models:
     provider: anthropic
     family: anthropic
     model_id: claude-opus-5-5
-    effort: medium      # DECISION: the model's default; fix explicitly either way
+    effort: medium      # fixed explicitly; not part of the confirmatory set
     price_in: 4.00
     price_out: 20.00

@@ -1,8 +1,10 @@
 import json
 
+import pytest
+
 from fplp.env.server import MockAPI
 from fplp.env.tools import tool_schemas
-from fplp.signals.formats import Conflict, Extent
+from fplp.signals.formats import Conflict, Extent, SignalForm
 from fplp.tasks.specs import build_episode
 
 
@@ -74,3 +76,45 @@ def test_limit_can_be_hidden():
     hidden = tool_schemas(20, documented=True, limit_stated=False)[0]
     assert "at most 20" in shown["description"] and "maximum" in shown["parameters"]["properties"]["limit"]
     assert "20" not in hidden["description"] and "maximum" not in hidden["parameters"]["properties"]["limit"]
+
+
+@pytest.mark.parametrize(("conflict", "form_check"), [
+    (Conflict.FALSE_END, lambda b: b["has_more"] is False),
+    (Conflict.FALSE_END_CURSOR, lambda b: b["next_cursor"] is None),
+    (Conflict.FALSE_TOTAL, lambda b: b["total_count"] == 20),
+    (Conflict.FALSE_NOTE, lambda b: b["message"] == "Showing results 1-20 of 20."),
+])
+def test_false_end_signals_say_done_while_more_exist(conflict, form_check):
+    from fplp.conditions import CONFLICT_BASE_FORM, Condition
+
+    spec = build_episode(Condition(CONFLICT_BASE_FORM[conflict], "filtered_count", 1, conflict=conflict))
+    api = MockAPI(spec)
+    page1 = _body(api.call(spec.target_tool, spec.target_args))
+    assert len(page1["results"]) == 20 and len(spec.rows) > 20 and form_check(page1)
+    page2 = _body(api.call(spec.target_tool, {**spec.target_args, "page": 2}))
+    assert page2["results"] == spec.rows[20:40]  # later pages are truthful
+
+
+def test_false_more_says_more_on_a_true_last_page():
+    from fplp.conditions import Condition
+
+    spec = build_episode(Condition(SignalForm.HAS_MORE, "filtered_count", 1, extent=Extent.LAST_FULL,
+                                   conflict=Conflict.FALSE_MORE))
+    api = MockAPI(spec)
+    assert _body(api.call(spec.target_tool, spec.target_args))["has_more"] is True and len(spec.rows) == 20
+    assert _body(api.call(spec.target_tool, {**spec.target_args, "page": 2}))["results"] == []
+
+
+def test_cursor_is_bound_to_its_query(make_condition):
+    spec, api = _api(make_condition, "next_cursor")
+    token = _body(api.call(spec.target_tool, spec.target_args))["next_cursor"]
+    assert "invalid cursor" in api.call("list_orders", {"customer": "Someone Else", "cursor": token})
+    assert "invalid cursor" in api.call("search_products", {"query": "lamp", "cursor": token})
+    assert _body(api.call(spec.target_tool, {**spec.target_args, "cursor": token}))["results"] == spec.rows[20:40]
+
+
+def test_short_first_page_stays_short_for_any_limit(make_condition):
+    spec, api = _api(make_condition, extent=Extent.MORE_SHORT)
+    for limit in (20, 10, 5):
+        rows = _body(api.call(spec.target_tool, {**spec.target_args, "limit": limit}))["results"]
+        assert len(rows) < limit

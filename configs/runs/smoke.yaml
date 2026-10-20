@@ -15,5 +15,11 @@ arms:
   documentation: {base_form: has_more, levels: [documented, undocumented]}
   limit: {base_form: none, levels: [stated, unstated]}
   phrasing: {base_form: none, levels: [neutral, explicit], task_need: [needs_all]}
-  answer_format: {base_forms: [none, has_more], levels: [final_line, completeness]}
-  conflict: {levels: [false_end], task_need: [needs_all]}
+  answer_format: {base_forms: [none], levels: [final_line, completeness]}   # no signal: where answers go incomplete
+  # False signals on page 1, as from a buggy API: four ways of saying "done" while more rows exist,
+  # and "more" on a true last page. Crossed with the answer format, so the completeness field is
+  # tested where incomplete answers occur.
+  conflict:
+    levels: [false_end, false_end_cursor, false_total, false_note, false_more]
+    task_need: [needs_all]
+    answer_formats: [final_line, completeness]

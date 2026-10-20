@@ -1,6 +1,7 @@
 # Wider real-model check before the pilot: every task type, every extent, and each arm once,
-# on four forms (8 items per cell; about 200 episodes per model). Looks for protocol, parsing and
-# scoring problems across the whole design, not for effects.
+# on four forms (8 items per cell; 208 episodes per model). Looks for protocol, parsing and
+# scoring problems across the whole design, not for effects. Run on 19 Oct 2026, when it also held
+# the since-retired sum task (40 more episodes on two models); logs in data/protocol-checks/.
 name: check-wide
 models: [gpt-oss-120b, mistral-medium-3-5, claude-sonnet-5-5]
 signal_forms: [none, has_more, nl_note_json, cursor_plus_note]

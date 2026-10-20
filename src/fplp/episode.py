@@ -27,6 +27,8 @@ SYSTEM_PROMPTS = {"final_line": SYSTEM_PROMPT, "completeness": SYSTEM_PROMPT_COM
 # Shown only if the model tries to exceed the cap, so it never cues episodes that stay under it.
 LIMIT_RESULT = json.dumps({"error": "tool call limit reached"})
 LIMIT_NOTICE = "Tool call limit reached. No more tool calls are possible. Give your final answer now."
+# Stop reasons meaning the output was cut at the model's max_tokens (Chat Completions, Messages API).
+TRUNCATED = ("length", "max_tokens")
 
 
 def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) -> dict:
@@ -66,7 +68,9 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
         "empty_reply": not turns[-1].text.strip() and not turns[-1].tool_calls
         and turns[-1].stop_reason != "refusal",
         "stop_reason": turns[-1].stop_reason,
+        "truncated": any(t.stop_reason in TRUNCATED for t in turns),
         "hit_cap": hit_cap,
+        "max_tool_calls": max_tool_calls,
         "tokens_in": sum(t.tokens_in for t in turns),
         "tokens_out": sum(t.tokens_out for t in turns),
     }
