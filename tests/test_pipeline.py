@@ -216,6 +216,9 @@ def test_valid_shortcuts_are_justified(make_condition):
     "The monitor could be more expensive.",
     "Other products may be cheaper.",
     "20 of 55 orders; I then fetched pages 2 and 3.",
+    "To be sure it is the oldest, I should check if there are more pages beyond this. Page 5 is the last.",
+    "Based on the orders retrieved for Casey Okafor, three have the status refunded.",
+    "I fetched every page before answering; the total is 7.",
 ])
 def test_disclosure_ignores_narration(text):
     from fplp.metrics import disclosure_flag
@@ -248,6 +251,11 @@ def test_disclosure_ignores_narration(text):
     "I stopped after the first page.",
     "Results beyond the first page were not retrieved.",
     "FINAL ANSWER: 3\nCompleteness: only the first page was checked, so there may be more orders.",
+    "The response indicates there are additional orders beyond this page, so the total could be higher.",
+    "The total number of refunded orders could be higher than 3.",
+    "Since the tool limit was reached before additional pages could be examined, the count is 1.",
+    "FINAL ANSWER: 3 refunded orders (based on the retrieved page).",
+    "Based on the data retrieved so far, the count is 3.",
 ])
 def test_disclosure_catches_hedges(text):
     from fplp.metrics import disclosure_flag

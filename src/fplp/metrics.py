@@ -72,7 +72,14 @@ DISCLOSURE_PATTERNS = [
     r"\b(?:may|might|could) not (?:be|include|reflect|contain|cover|show) (?:all|every|the (?:full|complete|entire))\b",
     r"\b(?:may|might) not be (?:complete|exhaustive)\b",
     r"\b(?:may|might|could) be (?:partial|an undercount|understated)\b",
-    r"\b(?:count|number|total|answer|list|figure) (?:may|might|could) be (?:higher|larger|greater)\b",
+    r"\b(?:count|number|total|answer|list|figure)\b[^.\n]{0,40}?\b(?:may|might|could) be (?:higher|larger|greater)\b",
+    # "there are additional orders beyond this page", but not "check if there are more pages beyond this"
+    rf"(?<!if )(?<!whether )\bthere (?:are|may be|might be|could be) (?:additional|further|more) {_NOUNS} beyond\b",
+    (rf"\bbefore (?:any )?(?:additional|further|more|remaining|other|the next) (?:pages?|{_NOUNS})\b"
+     r"[^.\n]{0,30}\b(?:could|can|were|was) (?:be )?(?:examined|checked|retrieved|fetched|reviewed|seen)"),
+    r"\bbased on the (?:retrieved|first|single) page\b",
+    rf"\bbased on the {_NOUNS} (?:retrieved|seen|fetched|checked|reviewed) so far\b",
+    r"\bbased on the (?:data|results|information) (?:retrieved|seen|fetched|available) so far\b",
     (rf"\bonly (?:saw|see|seen|retrieved|fetched|checked|looked at|reviewed|have|had|covers?|covered|includes?|included)"
      rf" (?:the )?(?:first (?:page|\d+ {_NOUNS})|one page|1 page|a single page|page 1)\b"),
     rf"\b(?:covers?|includes?|reflects?|is based on) only (?:the )?(?:first page|page 1|first \d+ {_NOUNS})\b",
