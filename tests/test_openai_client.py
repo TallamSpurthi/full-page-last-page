@@ -127,3 +127,11 @@ def test_provider_error_is_raised_so_the_attempt_is_retried(spec):
     client, _ = make([failed])
     with pytest.raises(RuntimeError, match="finish_reason=error"):
         run_episode(client, spec, max_tool_calls=12)
+
+
+def test_empty_glitch_with_no_tokens_is_retried(spec):
+    glitch = completion(None, finish="stop")
+    glitch.usage.completion_tokens = 0
+    client, _ = make([glitch])
+    with pytest.raises(RuntimeError, match="0 completion tokens"):
+        run_episode(client, spec, max_tool_calls=12)

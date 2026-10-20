@@ -37,18 +37,24 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
     tools = tool_schemas(c.page_limit, c.documented, c.limit_stated)
     session = client.open(SYSTEM_PROMPTS[c.answer_format], spec.question, tools, oracle=spec)
 
-    turns = [session.first()]
+    turns: list = []
     hit_cap = False
-    while turns[-1].tool_calls and not hit_cap:
-        results = []
-        for tc in turns[-1].tool_calls:
-            if len(api.calls) < max_tool_calls:
-                results.append((tc, api.call(tc.name, tc.arguments)))
-                api.calls[-1]["turn"] = len(turns)  # 1-based turn that issued the call
-            else:
-                hit_cap = True
-                results.append((tc, LIMIT_RESULT))
-        turns.append(session.finalize(results, LIMIT_NOTICE) if hit_cap else session.reply(results))
+    try:
+        turns.append(session.first())
+        while turns[-1].tool_calls and not hit_cap:
+            results = []
+            for tc in turns[-1].tool_calls:
+                if len(api.calls) < max_tool_calls:
+                    results.append((tc, api.call(tc.name, tc.arguments)))
+                    api.calls[-1]["turn"] = len(turns)  # 1-based turn that issued the call
+                else:
+                    hit_cap = True
+                    results.append((tc, LIMIT_RESULT))
+            turns.append(session.finalize(results, LIMIT_NOTICE) if hit_cap else session.reply(results))
+    except Exception as e:
+        # Tokens of the turns that completed before the failure, so the run charges what was billed.
+        e.partial_tokens = (sum(t.tokens_in for t in turns), sum(t.tokens_out for t in turns))
+        raise
 
     return {
         "harness_version": __version__,

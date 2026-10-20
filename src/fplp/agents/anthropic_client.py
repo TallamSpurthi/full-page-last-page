@@ -10,6 +10,8 @@ Notes for the methods section:
 
 from __future__ import annotations
 
+import os
+
 import anthropic
 
 from fplp.agents.base import ModelClient, RateLimiter, Session, ToolCall, Turn
@@ -32,8 +34,9 @@ class AnthropicClient(ModelClient):
         self.effort = effort
         self.temperature = temperature
         self.max_tokens = max_tokens
-        # The SDK retries 408/409/429/5xx and connection errors with backoff.
-        self.client = anthropic.Anthropic(max_retries=max_retries)
+        # The SDK retries 408/409/429/5xx and connection errors with backoff. The key is passed
+        # explicitly so the SDK never falls back to a stored login on another account.
+        self.client = anthropic.Anthropic(api_key=os.environ.get("ANTHROPIC_API_KEY"), max_retries=max_retries)
 
     def open(self, system: str, user: str, tools: list[dict], oracle=None) -> Session:
         return _AnthropicSession(self, system, user, tools)
@@ -66,6 +69,8 @@ class _AnthropicSession(Session):
             kwargs["tool_choice"] = tool_choice
         o.limiter.wait()
         response = o.client.messages.create(**kwargs)
+        if not response.content and not response.usage.output_tokens and response.stop_reason != "refusal":
+            raise RuntimeError("empty response with 0 output tokens")  # a glitch: retried, not scored
         # Append the full content, not just text, so thinking blocks go back unchanged.
         self.messages.append({"role": "assistant", "content": response.content})
         return Turn(

@@ -24,7 +24,9 @@ Runs that call paid models are guarded in code (`src/fplp/budget.py`):
 
 - `fplp run ... --dry-run` prints the episode plan and a cost estimate per model (from earlier logs, or a deliberately high default). It sends nothing.
 - A paid run refuses to start without a hard cap, `--max-cost <USD>`, and an explicit confirmation: typing `yes` in a terminal, or `--yes` when run non-interactively. Use `--yes` only after the person paying has approved the run and its cap.
-- During the run, no episode starts if it could push spend past the cap; a failed episode is charged its full reservation. Every paid run is appended to `data/spend-ledger.jsonl` (local, gitignored).
+- During the run, no episode starts if it could push spend past the cap; a failed episode is charged for the turns that completed. Every paid run is appended to `data/spend-ledger.jsonl` (local, gitignored), even if it stops early.
+- If, after 20 episodes, a model's episodes cost more than 1.5 times the estimate on average, its run stops; rerunning shows a new estimate based on the run's own episodes, for approval.
+- A missing API key stops the run before anything is sent. An account error (bad key, no credit, unknown model or host) stops a model's run at once without using up episodes' attempts, and so do ten failures in a row. Ctrl-C starts nothing new and keeps the results of episodes already running.
 
 A first real-model check, once a model is defined in `configs/models.yaml`:
 

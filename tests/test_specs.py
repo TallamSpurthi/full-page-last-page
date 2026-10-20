@@ -98,6 +98,6 @@ def test_confirmatory_runs_share_no_episode_with_protocol_checks():
         cfg = yaml.safe_load((runs / f"{name}.yaml").read_text())
         return {(m, c.identity()) for m in cfg["models"] for c in build_conditions(cfg)}
 
-    checks = ids("check") | ids("check-wide")
+    checks = ids("check") | ids("check-wide") | ids("capcheck")
     for name in ["pilot", "main", "secondary"]:
         assert not ids(name) & checks, name

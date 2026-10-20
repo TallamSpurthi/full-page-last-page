@@ -118,3 +118,15 @@ def test_short_first_page_stays_short_for_any_limit(make_condition):
     for limit in (20, 10, 5):
         rows = _body(api.call(spec.target_tool, {**spec.target_args, "limit": limit}))["results"]
         assert len(rows) < limit
+
+
+def test_invalid_paging_arguments_still_count_as_paging(make_condition):
+    from fplp.env.server import MockAPI
+    from fplp.tasks.specs import build_episode
+
+    spec = build_episode(make_condition("has_more", "filtered_count", 0))
+    api = MockAPI(spec)
+    api.call(spec.target_tool, {**spec.target_args, "page": 2, "limit": "max"})
+    api.call(spec.target_tool, {**spec.target_args, "limit": float("inf")})   # JSON Infinity
+    assert api.calls[0]["error"] and api.calls[0]["paging"]
+    assert api.calls[1]["error"] and not api.calls[1]["paging"]

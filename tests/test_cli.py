@@ -80,3 +80,17 @@ def test_resume_ignores_a_truncated_last_line(tmp_path):
     log = tmp_path / "m.jsonl"
     log.write_text('{"episode_id": "a"}\n{"episode_id": "b"}\n{"episode_id": "c", "turns": [')
     assert _done_ids(log) == {"a", "b"}
+
+
+def test_capcheck_config_forces_the_final_answer_at_the_cap(tmp_path):
+    import json
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = (root / "configs" / "runs" / "capcheck.yaml").read_text().replace(
+        "models: [gpt-oss-120b, claude-sonnet-5-5]", "models: [scripted-follow]")
+    (tmp_path / "capcheck.yaml").write_text(cfg)
+    cli.main(["run", str(tmp_path / "capcheck.yaml"), "--models-file", str(root / "configs" / "models.yaml"),
+              "--out-dir", str(tmp_path / "raw"), "--env-file", str(tmp_path / "none.env")])
+    recs = [json.loads(x) for x in (tmp_path / "raw" / "capcheck" / "scripted-follow.jsonl").read_text().splitlines()]
+    assert len(recs) == 3 and all(r["hit_cap"] and r["final_text"] and r["max_tool_calls"] == 1 for r in recs)

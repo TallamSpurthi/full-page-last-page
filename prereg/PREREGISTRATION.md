@@ -132,4 +132,13 @@ Registration commit: before the pilot. Pilot: 20 Oct 2026. Go/no-go: on pilot co
 
 ## Changelog
 
-Changes after registration, dated, with the reason. None yet.
+Changes after registration, dated, with the reason.
+
+- **2026-10-20, before any pilot episode.** A review of the live run path before the pilot led to harness fixes. Hypotheses, tests, exclusions, design and budget are unchanged.
+  - Spending guard: an account error (bad or missing key, no credit, unknown model or host) stops the model's run at once and does not use up the episodes' attempts; ten failures in a row stop the run; a failed episode is charged for the turns that completed, not a full reservation; the run refuses to start if an API key is missing, because the Anthropic SDK would otherwise fall back to a stored login that may bill another account. Reason: when credit ran out during the protocol checks, every remaining episode would have failed at once, used an attempt, and been charged phantom spend that stopped the run at its cap.
+  - A response with no content and zero generated tokens is treated as a provider glitch and retried under the attempt limit, instead of being recorded as the model's empty reply (section 7).
+  - Go/no-go (section 6): with the pilot config, a planned model with no scored episodes fails protocol health (it had passed vacuously), coverage of planned episodes is reported, and a verdict on an incomplete run is marked provisional.
+  - The mock API counts a paging attempt even when the call's other arguments are invalid, and rejects a non-finite limit instead of crashing. Replaying all 1,521 archived protocol-check tool calls gives identical results, and rescoring the protocol checks changes no outcome.
+  - Logs survive a hard kill (a truncated last line no longer breaks estimates or resume), the host that served each turn is checked against the pinned host, turns without token usage are reported, and the scored data gain an audit column, `requested_limit`.
+  - Cost: once a run has 10 of its own episodes for a model, its estimate uses them instead of older logs; a model's run stops if, after 20 episodes, they cost more than 1.5 times the estimate on average, and continuing needs a new approval.
+  - A separate live check of the forced final answer at the tool-call cap (`configs/runs/capcheck.yaml`: 3 episodes per model with a cap of 1 call, seed 9, not study data), because no protocol-check episode had reached the cap.

@@ -43,7 +43,7 @@ def test_commands_run_end_to_end(tmp_path):
     sim = tmp_path / "sim.csv"
     simulate([*FORMS, "cursor_plus_note"], ["a", "b", "c"], 30, seed=2).to_csv(sim, index=False)
     rates.main([str(sim), "--out", str(tmp_path / "rates.csv"), "--n-boot", "200"])
-    go_no_go.main([str(sim), "--n-boot", "200", "--out", str(tmp_path / "gng.csv")])
+    go_no_go.main([str(sim), "--n-boot", "200", "--out", str(tmp_path / "gng.csv"), "--config", "none"])
     model.main([str(sim), "--spec", "fixed", "--out", str(tmp_path / "fixed.csv")])
     model.main([str(sim), "--spec", "mixed", "--out", str(tmp_path / "mixed.csv")])
     figure.main([str(sim), "--out", str(tmp_path / "fig"), "--n-boot", "200"])

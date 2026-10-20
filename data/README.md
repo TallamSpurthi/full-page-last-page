@@ -5,7 +5,7 @@ Everything in `raw/` and `processed/` is generated from `configs/` and fixed see
 | Path | Written by | Contents |
 |---|---|---|
 | `raw/<run>/<model>.jsonl` | `fplp run` | one JSON object per episode (schema below) |
-| `raw/<run>/<model>.errors.jsonl` | `fplp run` | failed attempts: `episode_id`, `attempt`, `at`, `condition`, `error`, `traceback`; retried on later runs up to 3 attempts in all, then reported as missing |
+| `raw/<run>/<model>.errors.jsonl` | `fplp run` | failed attempts: `episode_id`, `attempt`, `fatal`, `at`, `condition`, `error`, `traceback`; retried on later runs up to 3 attempts in all, then reported as missing. Account errors (`fatal`: true) stop the run and do not count as attempts |
 | `processed/<run>.csv` | `fplp score` | one row per episode (columns below); use `--config` for confirmatory runs |
 | `protocol-checks/<run>/<model>.jsonl.gz` | archived by hand | protocol-check episodes, 19 Oct 2026 (tracked in git) |
 | `spend-ledger.jsonl` | `fplp run` | one line per paid run: config, cap, estimate, episodes, tokens, cost |
@@ -58,3 +58,4 @@ Condition columns are copied from `condition` above. Metrics (blank where they d
 | `empty_reply` | protocol failure flag; excluded from analysis (refusals too) |
 | `truncated` | output cut at max tokens; reported, not excluded |
 | `n_calls`, `n_target_calls`, `hit_cap`, `stop_reason`, `tokens_in`, `tokens_out` | cost and termination |
+| `requested_limit` | page size the model asked for on its first successful target call (audit column: below the page limit, the one-page extents are no longer one page for that model) |

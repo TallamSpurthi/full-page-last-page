@@ -259,6 +259,9 @@ def score_episode(rec: dict) -> dict:
         "n_items": rec["n_items"],
         "n_calls": len(rec["calls"]),
         "n_target_calls": len(target),
+        # The page size the model asked for on its first successful call; below the page limit, the
+        # one-page extents are no longer one page for that model (audit column, not a test input).
+        "requested_limit": target[ok[0]].get("limit") if ok else None,
         "follow_up": int(follow_up),
         "speculative_fetch": int(speculative),
         "missed_fetch": int(not follow_up) if needed else None,

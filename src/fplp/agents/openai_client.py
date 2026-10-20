@@ -96,6 +96,10 @@ class _OpenAISession(Session):
         # (an outcome, not a protocol failure); "length" (output cut at max_tokens) is kept and
         # flagged as truncation in the episode record.
         refused = choice.finish_reason == "content_filter" or bool(getattr(message, "refusal", None))
+        if not message.content and not calls and not refused and usage and usage.completion_tokens == 0:
+            # Nothing generated at all: a provider glitch, retried as a failed attempt rather than
+            # recorded as the model's empty reply.
+            raise RuntimeError(f"empty response with 0 completion tokens (response {response.id})")
         return Turn(
             reasoning=reasoning if isinstance(reasoning, str) else "",
             text=message.content or "",

@@ -6,8 +6,12 @@ Policy, enforced by `fplp run`:
    a typed "yes" in an interactive terminal, or `--yes` when run non-interactively. `--yes` is
    for use only after the run has been approved by the person paying for it.
 3. During the run, no new episode starts if it could push spend past the cap. A failed episode is
-   charged at its full reservation, because calls made before the failure may already be billed.
-4. Every paid run is appended to data/spend-ledger.jsonl.
+   charged for the turns that completed before the failure.
+4. An account error (bad or missing key, no credit, unknown model or host) stops the model's run at
+   once, without using up the episodes' attempts; so do ten failures in a row.
+   Cost drift: if, after 20 episodes, a model's episodes cost more than 1.5 times the estimate on
+   average, its run stops. Rerunning shows a new estimate from the run's own episodes for approval.
+5. Every paid run is appended to data/spend-ledger.jsonl.
 """
 
 from __future__ import annotations
@@ -32,17 +36,26 @@ def is_paid(model_cfg: dict) -> bool:
     return model_cfg.get("provider") != "scripted" or model_cfg.get("price_in") is not None
 
 
-def mean_tokens(model_name: str, raw_root: Path) -> tuple[float, float, int] | None:
-    """Mean tokens in/out per episode for a model, over every log under raw_root."""
+# Once a run has this many of its own episodes for a model, its estimate uses them alone: they come
+# from the current code and the run's own conditions, unlike older logs.
+MIN_OWN_EPISODES = 10
+
+
+def mean_tokens(model_name: str, raw_root: Path, logs: list[Path] | None = None) -> tuple[float, float, int] | None:
+    """Mean tokens in/out per episode for a model, over the given logs or every log under raw_root."""
     total_in = total_out = n = 0
-    for log in raw_root.rglob(f"{model_name}.jsonl"):
+    for log in logs if logs is not None else raw_root.rglob(f"{model_name}.jsonl"):
+        if not log.exists():
+            continue
         with log.open() as fh:
             for line in fh:
-                if line.strip():
+                try:
                     rec = json.loads(line)
                     total_in += rec["tokens_in"]
                     total_out += rec["tokens_out"]
-                    n += 1
+                except (json.JSONDecodeError, KeyError, TypeError):
+                    continue  # blank, or truncated by an interrupted write
+                n += 1
     return (total_in / n, total_out / n, n) if n else None
 
 
@@ -59,14 +72,16 @@ class ModelPlan:
         return (self.per_episode or 0.0) * self.episodes
 
 
-def plan_model(model_cfg: dict, episodes: int, raw_root: Path) -> ModelPlan:
+def plan_model(model_cfg: dict, episodes: int, raw_root: Path, run_name: str | None = None) -> ModelPlan:
     paid = is_paid(model_cfg)
     if not paid:
         return ModelPlan(model_cfg["name"], episodes, False, 0.0, "free (scripted)")
-    observed = mean_tokens(model_cfg["name"], raw_root)
+    own = mean_tokens(model_cfg["name"], raw_root, [raw_root / run_name / f"{model_cfg['name']}.jsonl"]) \
+        if run_name else None
+    observed = own if own and own[2] >= MIN_OWN_EPISODES else mean_tokens(model_cfg["name"], raw_root)
     if observed:
         tin, tout, n = observed
-        basis = f"mean of {n} logged episodes"
+        basis = f"mean of {n} episodes of this run" if observed is own else f"mean of {n} logged episodes"
     else:
         tin, tout = DEFAULT_TOKENS
         basis = "no logs yet: high default"

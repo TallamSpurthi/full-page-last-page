@@ -82,15 +82,73 @@ def test_cap_stops_new_episodes(tmp_path, monkeypatch, capsys):
     assert ledger[0]["episodes"] == written and ledger[0]["cost"] <= 0.1 and ledger[0]["cap"] == 0.1
 
 
-def test_failed_episode_is_charged_its_reservation(tmp_path, monkeypatch):
+def test_failures_are_charged_completed_turns_and_a_streak_stops_the_run(tmp_path, monkeypatch, capsys):
     def failing(client, spec, max_tool_calls):
-        raise RuntimeError("provider error")
+        e = RuntimeError("provider error")
+        e.partial_tokens = (1_000, 100)  # one turn completed before the failure: $0.0012
+        raise e
 
     monkeypatch.setattr("fplp.run.run_episode", failing)
     cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all, price_in: 1.0, price_out: 2.0}"])
-    run(tmp_path, cfg, "--model", "s", "--max-cost", "0.1", "--yes")
+    cfg.write_text(cfg.read_text().replace("items_per_cell: 10", "items_per_cell: 30"))
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, cfg, "--model", "s", "--max-cost", "5", "--yes")
+    assert exc.value.code == 1
     errors = (tmp_path / "raw" / "run" / "s.errors.jsonl").read_text().splitlines()
-    assert 0 < len(errors) < 10  # failures used up the cap, so the remaining episodes never started
+    assert len(errors) == 10                       # ten failures in a row stop the run
+    out = capsys.readouterr().out
+    assert "STOPPED after 10 failures in a row" in out and "STOPPED at the spending cap" not in out
+    ledger = [json.loads(x) for x in (tmp_path / "spend-ledger.jsonl").read_text().splitlines()]
+    assert ledger[-1]["tokens_in"] == 10_000 and ledger[-1]["failure_streak"]   # partial turns are counted
+    assert ledger[-1]["budget_spent"] == pytest.approx(0.012)                   # not 10 phantom reservations
+
+
+@pytest.mark.parametrize("error", [
+    "Error code: 400 - {'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low'}}",
+    "Error code: 401 - invalid x-api-key",
+])
+def test_account_errors_stop_at_once_without_using_attempts(tmp_path, monkeypatch, capsys, error):
+    from fplp.run import _attempts
+
+    class AccountError(Exception):
+        status_code = 401 if "401" in error else 400
+
+    def failing(client, spec, max_tool_calls):
+        raise AccountError(error)
+
+    monkeypatch.setattr("fplp.run.run_episode", failing)
+    cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all, price_in: 1.0, price_out: 2.0}"])
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, cfg, "--model", "s", "--max-cost", "5", "--yes")
+    assert exc.value.code == 1
+    err_path = tmp_path / "raw" / "run" / "s.errors.jsonl"
+    errors = [json.loads(x) for x in err_path.read_text().splitlines()]
+    assert len(errors) == 1 and errors[0]["fatal"] and errors[0]["attempt"] is None   # one request, then stop
+    assert not _attempts(err_path)                                                     # no attempt used
+    assert "STOPPED: account error" in capsys.readouterr().out
+
+
+def test_missing_api_key_stops_before_anything_is_sent(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    cfg = write(tmp_path, ["{name: c, provider: anthropic, model_id: x, price_in: 1.0, price_out: 2.0}"])
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, cfg, "--model", "c", "--max-cost", "5", "--yes")
+    assert "API key not set" in str(exc.value) and "ANTHROPIC_API_KEY" in str(exc.value)
+    assert not (tmp_path / "raw" / "run" / "c.jsonl").exists()
+
+
+def test_truncated_log_line_does_not_break_estimates_or_resume(tmp_path):
+    from fplp.budget import mean_tokens
+
+    cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all}"])
+    run(tmp_path, cfg, "--model", "s", "--max-episodes", "3")
+    log = tmp_path / "raw" / "run" / "s.jsonl"
+    log.write_text(log.read_text() + '{"episode_id": "cut", "tokens_in": 5')   # a hard kill mid-write
+    assert mean_tokens("s", tmp_path / "raw")[2] == 3
+    run(tmp_path, cfg, "--model", "s")
+    lines = log.read_text().splitlines()
+    assert len([x for x in lines if x.startswith('{"episode_id": "cut"')]) == 1
+    assert sum(1 for x in lines if x.endswith("}")) == 10   # every new record starts on its own line
 
 
 def test_free_runs_need_no_cap(tmp_path):
@@ -140,3 +198,32 @@ def test_truncated_error_line_does_not_stop_a_run(tmp_path):
     run(tmp_path, cfg, "--model", "s")
     assert len((tmp_path / "raw" / "run" / "s.jsonl").read_text().splitlines()) == 10
     assert (tmp_path / "raw" / "run" / "s.errors.jsonl").read_text() == '{"episode_id": "x"}\n'
+
+
+def test_cost_drift_stops_the_run(tmp_path, monkeypatch, capsys):
+    def costly(client, spec, max_tool_calls):  # 3x the default estimate of $0.024
+        return {"tokens_in": 60_000, "tokens_out": 6_000, "empty_reply": False, "turns": []}
+
+    monkeypatch.setattr("fplp.run.run_episode", costly)
+    cfg = write(tmp_path, ["{name: s, provider: scripted, policy: follow_all, price_in: 1.0, price_out: 2.0}"])
+    cfg.write_text(cfg.read_text().replace("items_per_cell: 10", "items_per_cell: 40"))
+    with pytest.raises(SystemExit) as exc:
+        run(tmp_path, cfg, "--model", "s", "--max-cost", "50", "--yes")
+    assert exc.value.code == 1
+    written = len((tmp_path / "raw" / "run" / "s.jsonl").read_text().splitlines())
+    assert written == 20 and "more than 1.5x the" in capsys.readouterr().out
+    ledger = [json.loads(x) for x in (tmp_path / "spend-ledger.jsonl").read_text().splitlines()]
+    assert ledger[-1]["cost_drift"]
+
+
+def test_estimate_uses_the_runs_own_episodes_once_there_are_enough(tmp_path):
+    entry = {"name": "m", "provider": "openai_compatible", "model_id": "x", **PRICED}
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "m.jsonl").write_text(json.dumps({"tokens_in": 1000, "tokens_out": 100}) + "\n")
+    (tmp_path / "run").mkdir()
+    own = tmp_path / "run" / "m.jsonl"
+    own.write_text((json.dumps({"tokens_in": 5000, "tokens_out": 500}) + "\n") * 9)
+    assert "logged episodes" in plan_model(entry, 1, tmp_path, "run").basis       # 9 < 10: all logs
+    own.write_text(own.read_text() * 2)
+    plan = plan_model(entry, 1, tmp_path, "run")
+    assert "this run" in plan.basis and plan.per_episode == pytest.approx(0.006)  # 18 own episodes only

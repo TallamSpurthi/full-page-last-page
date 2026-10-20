@@ -176,3 +176,13 @@ def test_secondary_rows_have_their_base_cells(tmp_path):
     assert false_more["n"] > 0 and false_more["diff"] == 1.0   # a signal follower fetches on a false "more"
     placement = detail[(detail.hypothesis == "arms") & (detail.part == "placement")]
     assert len(placement) and (placement["n"] > 0).all()
+
+
+def test_go_no_go_fails_health_for_a_planned_model_without_data(scored):
+    hybrid = scored[scored.model == "scripted-hybrid"]
+    planned = {m: set(scored.loc[scored.model == m, "episode_id"]) for m in ["scripted-hybrid", "scripted-signal"]}
+    alone = preregistered_decision(hybrid, n_boot=200)
+    assert alone["go"]                                        # without the plan, one model's data look fine
+    checked = preregistered_decision(hybrid, n_boot=200, planned=planned)
+    assert not checked["healthy"] and not checked["go"] and not checked["complete"]
+    assert checked["coverage"]["scripted-signal"] == (0, len(planned["scripted-signal"]))

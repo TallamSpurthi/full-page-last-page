@@ -37,8 +37,18 @@ def _int_arg(args: dict, key: str, default: int | None) -> int | None:
         return default
     try:
         return int(args[key])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # OverflowError: JSON Infinity
         raise ToolError(f"{key} must be an integer") from None
+
+
+def _asks_past_page_one(args: dict) -> bool:
+    """A paging attempt, judged from the raw arguments so it counts even if they are invalid."""
+    if args.get("cursor"):
+        return True
+    try:
+        return float(args.get("page") or 1) > 1
+    except (TypeError, ValueError, OverflowError):
+        return False
 
 
 class MockAPI:
@@ -94,6 +104,7 @@ class MockAPI:
         return _norm(args[key]) == _norm(target)
 
     def _page(self, name: str, args: dict, rows: list[dict], record: dict) -> str:
+        record["paging"] = _asks_past_page_one(args)  # before parsing, which may reject the call
         limit = max(1, min(_int_arg(args, "limit", self.max_limit), self.max_limit))
         conflict = self.condition.conflict if record["is_target"] else None
         first_size = limit
@@ -103,7 +114,6 @@ class MockAPI:
 
         cursor = args.get("cursor")
         page = _int_arg(args, "page", None)
-        record["paging"] = bool(cursor) or (page is not None and page > 1)
         record["limit"] = limit
         if cursor:
             issued = self._cursor_offsets.get(str(cursor))
