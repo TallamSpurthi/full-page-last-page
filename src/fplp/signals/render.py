@@ -56,12 +56,14 @@ def render_page(
     next_cursor: str,
     next_url: str,
     placement: Placement = Placement.BOTTOM,
+    extra: dict | None = None,
 ) -> str:
     """Render the tool result the model sees.
 
     `has_next` is what the signal claims, which the false-signal conflict sets against the
     truth. `next_cursor` is the token for the row after this page; it is registered with the
-    server whether or not more rows exist, as GraphQL's endCursor is.
+    server whether or not more rows exist, as GraphQL's endCursor is. `extra` adds fields next to
+    the signal (the visible-conflict levels use it for the field that contradicts the signal).
     """
     top = placement is Placement.TOP
     text = note(start, len(rows), total)
@@ -81,5 +83,6 @@ def render_page(
     signal = _signal_fields(
         form, has_next=has_next, total=total, next_cursor=next_cursor, next_url=next_url, text=text
     )
+    signal = {**signal, **(extra or {})}
     obj = {**signal, "results": rows} if top else {"results": rows, **signal}
     return _dump(obj)

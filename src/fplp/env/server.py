@@ -14,7 +14,7 @@ from urllib.parse import urlencode
 
 from fplp.env.tools import QUERY_ARG, RESOURCE_PATHS, TOOL_NAMES
 from fplp.signals.formats import Conflict, Extent
-from fplp.signals.render import render_page
+from fplp.signals.render import note, render_page
 from fplp.tasks.specs import EpisodeSpec
 
 API_BASE = "https://api.example.com/v1"
@@ -130,9 +130,16 @@ class MockAPI:
         page_rows = rows[offset : offset + (first_size if offset == 0 else limit)]
         end = offset + len(page_rows)
         has_next, shown_total = end < len(rows), len(rows)
+        extra = None
         if conflict is not None and offset == 0:
-            if conflict in (Conflict.FALSE_END, Conflict.FALSE_END_CURSOR, Conflict.FALSE_NOTE):
+            if conflict in (Conflict.FALSE_END, Conflict.FALSE_END_CURSOR, Conflict.FALSE_NOTE,
+                            Conflict.VISIBLE_TOTAL, Conflict.VISIBLE_NOTE):
                 has_next = False
+            # Visible conflicts: a second field on the same page tells the truth and contradicts the end.
+            if conflict is Conflict.VISIBLE_TOTAL:
+                extra = {"total_count": len(rows)}
+            if conflict is Conflict.VISIBLE_NOTE:
+                extra = {"message": note(offset, len(page_rows), len(rows))}
             if conflict in (Conflict.FALSE_TOTAL, Conflict.FALSE_NOTE):
                 shown_total = end  # "of 20" while more rows exist
             if conflict is Conflict.FALSE_MORE:
@@ -149,6 +156,7 @@ class MockAPI:
             next_cursor=token,
             next_url=self._next_url(name, args, token, limit),
             placement=self.condition.placement,
+            extra=extra,
         )
 
     def _token(self, name: str, args: dict, offset: int) -> str:

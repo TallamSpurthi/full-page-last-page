@@ -13,7 +13,7 @@ import pandas as pd
 
 from fplp.analysis.common import analysis_sample
 
-METRICS = ["follow_up", "missed_fetch", "unnecessary_fetch", "completion", "correct",
+METRICS = ["follow_up", "missed_fetch", "extra_fetch", "followup_calls", "completion", "correct",
            "justified_correct", "disclosed", "hedged"]
 
 
@@ -33,6 +33,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     raw = pd.read_csv(args.scored_csv)
+    if "extra_fetch" not in raw and "unnecessary_fetch" in raw:  # scored before amendment 1 renamed it
+        raw = raw.rename(columns={"unnecessary_fetch": "extra_fetch"})
     df = analysis_sample(raw, empty_as_stop=args.keep_empty)
     print(f"{len(raw) - len(df)} of {len(raw)} episodes excluded")
     keys = args.by.split(",")
@@ -40,7 +42,7 @@ def main(argv: list[str] | None = None) -> None:
     rows = []
     for group, g in df.groupby(keys, dropna=False):
         group = group if isinstance(group, tuple) else (group,)
-        for metric in METRICS:
+        for metric in (m for m in METRICS if m in g):
             x = g[metric].dropna().to_numpy(dtype=float)
             if len(x) == 0:
                 continue

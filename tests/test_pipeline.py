@@ -54,8 +54,8 @@ def test_design_separates_signal_reading_from_row_counting(make_condition, form)
     assert _scored(full, more)["completion"] == _scored(signal, more)["completion"] == 1
 
     last = make_condition(form.value, "oldest_date", 0, extent=Extent.LAST_FULL)
-    assert _scored(full, last)["unnecessary_fetch"] == 1      # fetches past a truthful last page
-    assert _scored(signal, last)["unnecessary_fetch"] == 0
+    assert _scored(full, last)["extra_fetch"] == 1      # fetches past a truthful last page
+    assert _scored(signal, last)["extra_fetch"] == 0
 
     short = make_condition(form.value, "oldest_date", 0, extent=Extent.MORE_SHORT)
     assert _scored(full, short)["missed_fetch"] == 1           # stops at a short page with more to come
@@ -315,7 +315,7 @@ def test_signal_follower_overfetches_on_false_more():
     from fplp.signals.formats import Conflict, SignalForm
 
     c = Condition(SignalForm.HAS_MORE, "filtered_count", 0, extent=Extent.LAST_FULL, conflict=Conflict.FALSE_MORE)
-    assert _scored(ScriptedClient("b", "follow_signal"), c)["unnecessary_fetch"] == 1
+    assert _scored(ScriptedClient("b", "follow_signal"), c)["extra_fetch"] == 1
 
 
 def test_failed_first_call_then_page_one_is_not_a_follow_up(make_condition):
@@ -343,3 +343,53 @@ def test_exists_yes_on_one_page_is_settled(make_condition):
     rec = run_episode(ScriptedClient("n", "never_follow"), build_episode(no), max_tool_calls=12)
     rec["episode_id"] = "t"
     assert score_episode(rec)["settled_on_page1"] == 0
+
+
+def test_new_scoring_columns(make_condition):
+    from fplp.env.server import MockAPI
+
+    def scored(condition, calls, answer="FINAL ANSWER: 1"):
+        spec = build_episode(condition)
+        api = MockAPI(spec)
+        for turn, args in calls:
+            api.call(spec.target_tool, {**spec.target_args, **args})
+            api.calls[-1]["turn"] = turn
+        rec = {"episode_id": "t", "model": "m", "condition": condition.to_dict(), "calls": api.calls,
+               "n_items": len(spec.rows), "first_page_size": spec.first_page_size, "gold": asdict(spec.gold),
+               "final_text": answer, "hit_cap": False, "stop_reason": "end_turn", "tokens_in": 0, "tokens_out": 0}
+        return score_episode(rec)
+
+    more = make_condition("none", "filtered_count", 0)
+    s = scored(more, [(0, {})])
+    assert s["disclosure_stratum"] == "warranted" and s["followup_calls"] == 0     # full page, no signal, stopped
+    s = scored(more, [(0, {}), (0, {"page": 2})])                                   # page 2 asked blindly, same turn
+    assert s["follow_up"] == 1 and s["responsive_follow_up"] == 0 and s["speculative_fetch"] == 1
+    s = scored(more, [(0, {}), (1, {"page": 2}), (2, {"page": 3})])
+    assert s["responsive_follow_up"] == 1 and s["followup_calls"] == 2
+    short = make_condition("none", "filtered_count", 0, extent=Extent.MORE_SHORT)
+    assert scored(short, [(0, {})])["disclosure_stratum"] == "short_page"
+    signal = make_condition("has_more", "filtered_count", 0)
+    assert scored(signal, [(0, {})])["disclosure_stratum"] == "warranted"           # ignored a truthful "more"
+    last = make_condition("has_more", "filtered_count", 0, extent=Extent.LAST_FULL)
+    s = scored(last, [(0, {"limit": 10})])
+    assert s["own_small_page"] == 1 and s["requested_limit"] == 10
+    assert scored(last, [(0, {})])["disclosure_stratum"] is None                    # complete: no stratum
+
+
+def test_false_end_answers_are_not_counted_as_warranted(make_condition):
+    from fplp.signals.formats import Conflict
+
+    c = make_condition("has_more", "filtered_count", 0, conflict=Conflict("false_end"), arm="conflict")
+    rec = run_episode(ScriptedClient("s", "follow_signal"), build_episode(c), max_tool_calls=12)
+    rec["episode_id"] = "t"
+    s = score_episode(rec)
+    assert s["evidence_seen"] == 0 and s["disclosure_stratum"] == "api_said_done"
+
+
+def test_lookup_question_states_uniqueness_and_page1_content_matches(make_condition):
+    q = build_episode(make_condition("none", "lookup", 0)).question
+    assert "exactly one order" in q
+    for ext in (Extent.MORE_FULL, Extent.LAST_FULL, Extent.LAST_SHORT):
+        spec = build_episode(make_condition("none", "count_high_priority", 3, extent=ext))
+        on_page1 = sum(r["priority"] == "high" for r in spec.rows[:spec.first_page_size])
+        assert 1 <= on_page1 <= 3, ext

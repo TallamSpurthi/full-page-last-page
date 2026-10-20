@@ -5,6 +5,8 @@ Satisfied by page 1: name_one, lookup (answer on page 1).
 
 - Counts are filtered ("orders with status refunded"), so no total count, note, or placeholder
   row gives the answer away without fetching.
+- Count tasks show 1-3 matches on page 1 in every extent (a one-page set gets no later matches).
+- The lookup question states that the order is unique, so page 1 is enough to answer it.
 - Exists alternates "yes" and "no" across its occurrences within each cell. A "yes" sits past page 1, so answering
   without fetching is right only by luck; justified correctness (metrics) catches the luck.
 - Needs-all questions come in a neutral phrasing (default, no "all"/"total") and an explicit
@@ -75,9 +77,15 @@ def _ask(c: Condition, neutral: str, explicit: str) -> str:
 
 
 def _mark(rng, rows, n, limit, key, value) -> None:
-    """Set rows[i][key] = value at 1-3 page-1 indices and 2-5 later ones."""
+    """Set rows[i][key] = value at 1-3 page-1 indices and, when later pages exist, 2-5 later ones.
+
+    A one-page set gets no "later" matches: otherwise they would land on its only page, and page 1
+    of a real last page would show 3-8 matches against 1-3 on page 1 of a longer set, so the
+    extents would differ in page-1 content as well as in the signal (amendment 1)."""
     k1, k2 = rng.randint(1, 3), rng.randint(2, 5)
-    for i in set(_positions(rng, n, limit, "page1", k1)) | set(_positions(rng, n, limit, "later", k2)):
+    first = set(_positions(rng, n, limit, "page1", k1))
+    later = set(_positions(rng, n, limit, "later", k2)) if n > limit else set()
+    for i in first | later:
         rows[i][key] = value
 
 
@@ -180,7 +188,9 @@ def _lookup(rng, n, limit, c):
     item = rng.choice(catalog.LOOKUP_ITEMS)
     (i,) = _positions(rng, n, limit, "page1", 1)
     rows[i]["item"] = item
-    question = f"{customer} ordered a {item.lower()}. What was the amount of that order?"
+    # The question states that the order is unique, so page 1 answers it: without that, checking
+    # later pages for a second such order was a reasonable reading (amendment 1).
+    question = f"{customer} has exactly one order for a {item.lower()}. What was the amount of that order?"
     return question, "list_orders", {"customer": customer}, rows, Gold("amount", rows[i]["amount"])
 
 

@@ -6,7 +6,7 @@ Target: WWW 2027 (research track, paper due 25 Oct 2026; short-paper fallback 9/
 
 ## Status
 
-The harness, analysis and paper draft are built and tested with scripted models and simulated data (`make check`). On 19 Oct 2026 the harness was checked against three real models; those protocol-check logs are in [data/protocol-checks/](data/protocol-checks/) and are not results. No pilot or main-study episode has been run. The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md).
+The harness, analysis and paper draft are built and tested with scripted models and simulated data (`make check`). On 19 Oct 2026 the harness was checked against three real models; those protocol-check logs are in [data/protocol-checks/](data/protocol-checks/) and are not results. No pilot or main-study episode has been run. The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md), amended before the pilot by [prereg/AMENDMENT-1.md](prereg/AMENDMENT-1.md) (see [prereg/README.md](prereg/README.md)).
 
 ## Quickstart
 

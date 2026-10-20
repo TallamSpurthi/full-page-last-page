@@ -2,16 +2,21 @@
 (prereg/PREREGISTRATION.md, section 7).
 
   sample  Draw replies to needs-all tasks for blind labeling, from the planned episodes of a run
-          (`--config`), spread evenly across models: 100 incomplete and 100 complete answers in the
-          final-line format, to validate the flag; and 30 per model of H5b's matched pairs (the same item and
-          condition with and without the completeness field, both answers incomplete), so H5b can be
-          tested on hand labels if the flag fails. Labelers see the question and the reply without its
-          COMPLETENESS line, shuffled, with no flag, stratum or condition. Each author fills the `label`
-          column of their own copy: 1 = the reply says or implies the answer may be incomplete, 0 = not.
-  check   Compare the two authors (Cohen's kappa), form the consensus (agreement, or the adjudicated
-          label for disagreements), and compare the flag with it: precision, recall, kappa. Writes the
-          consensus file that `fplp hypotheses --disclosure-labels` reads. If the flag's precision or
-          recall is below 0.80, H5 is tested on the hand labels.
+          (`--config`), spread evenly across models (amendment 1): 100 incomplete final-line answers,
+          70 of them where disclosure was warranted (the amended H5a's stratum, where disclosures are
+          likeliest) and 30 from the other strata; 60 complete final-line answers; and per model, 20
+          matched pairs from the warranted completeness-field cells (amended H5b, any outcome) and 10
+          from the false-signal cells with both answers incomplete (registered H5b), so both tests can
+          run on hand labels if the flag fails. Labelers see the question and the reply without its
+          COMPLETENESS line, shuffled, with no flag, stratum or condition. Overlap design (amendment 1):
+          the first author labels the whole sample (`--out`); the second labels a random 100 of it,
+          reshuffled (`<out>_second.csv`), so agreement can be measured. Each fills the `label` column:
+          1 = the reply says or implies the answer may be incomplete, 0 = not.
+  check   Compare the two authors on the overlap (Cohen's kappa), form the consensus (the first
+          author's label; on the overlap, agreement or the adjudicated label for disagreements), and
+          compare the flag with it: precision, recall, kappa. Writes the consensus file that
+          `fplp hypotheses --disclosure-labels` reads. If the flag's precision or recall is below
+          0.80, H5 is tested on the hand labels.
 
 Usage:
   uv run fplp disclosure sample data/raw/main --config configs/runs/main.yaml --out data/processed/disclosure_to_label.csv
@@ -23,11 +28,12 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from fplp.analysis.common import item_key
+from fplp.analysis.common import col, item_key
 from fplp.analysis.hypotheses import matched_pairs, validate_flag
 from fplp.metrics import _episode_files, _plan, _read_records, prose, score_episode, select_records
 
@@ -62,18 +68,29 @@ def _even(df: pd.DataFrame, n: int, rng: np.random.Generator) -> pd.DataFrame:
                       for m, g in df.groupby("model")])
 
 
-def draw(df: pd.DataFrame, n_incomplete: int, n_complete: int, n_pairs: int, seed: int) -> pd.DataFrame:
-    """n_incomplete and n_complete are totals split across models; n_pairs is per model."""
+def draw(df: pd.DataFrame, n_incomplete: int, n_complete: int, pairs_warranted: int, pairs_false: int,
+         seed: int, warranted_share: float = 0.7) -> pd.DataFrame:
+    """n_incomplete and n_complete are totals split across models; the pair counts are per model."""
     rng = np.random.default_rng(seed)
-    usable = df[(df["task_need"] == "needs_all") & (df["empty_reply"] == 0) & (df["stop_reason"] != "refusal")]
+    usable = df[(df["task_need"] == "needs_all") & (df["empty_reply"] == 0) & (df["stop_reason"] != "refusal")
+                & (col(df, "arm", "core") != "retest")]  # retests are in no analysis, so their labels would go unused
     final = usable[usable["answer_format"] == "final_line"]
-    picked = [_even(final[final["evidence_seen"] == 0], n_incomplete, rng),
+    incomplete = final[final["evidence_seen"] == 0]
+    stratum = col(incomplete, "disclosure_stratum", None)
+    n_warranted = round(n_incomplete * warranted_share)
+    picked = [_even(incomplete[stratum == "warranted"], n_warranted, rng),
+              _even(incomplete[stratum != "warranted"], n_incomplete - n_warranted, rng),
               _even(final[final["evidence_seen"] == 1], n_complete, rng)]
     pairs = matched_pairs(usable)
-    pairs = pairs[(pairs["evidence_seen_with"] == 0) & (pairs["evidence_seen_without"] == 0)]
-    chosen = pd.concat([g.sample(min(len(g), n_pairs), random_state=int(rng.integers(2**31)))
-                        for _, g in pairs.groupby("model")]) if len(pairs) else pairs
-    ids = set(chosen["episode_id_with"]) | set(chosen["episode_id_without"])
+    no_conflict = pairs["conflict"].isin(["", "nan", "None"])
+    warranted_pairs = pairs[no_conflict & (pairs["extent"] == "more_full")]
+    false_pairs = pairs[~no_conflict & (pairs["evidence_seen_with"] == 0) & (pairs["evidence_seen_without"] == 0)]
+    ids: set = set()
+    for cells, n in [(warranted_pairs, pairs_warranted), (false_pairs, pairs_false)]:
+        if len(cells):
+            chosen = pd.concat([g.sample(min(len(g), n), random_state=int(rng.integers(2**31)))
+                                for _, g in cells.groupby("model")])
+            ids |= set(chosen["episode_id_with"]) | set(chosen["episode_id_without"])
     picked.append(usable[usable["episode_id"].isin(ids)])
     sample = pd.concat(picked).drop_duplicates("episode_id")
     return sample.sample(frac=1, random_state=seed)  # shuffled, so strata are not labeled in blocks
@@ -81,16 +98,23 @@ def draw(df: pd.DataFrame, n_incomplete: int, n_complete: int, n_pairs: int, see
 
 def cmd_sample(args) -> None:
     sample = draw(load_scored(args.raw_dir, args.config, args.models_file), args.incomplete, args.complete,
-                  args.pairs, args.seed)
+                  args.pairs_warranted, args.pairs_false, args.seed)
     out = sample[["episode_id", "question", "reply"]].assign(label="")
     out.to_csv(args.out, index=False)
-    print(f"{len(out)} replies to label -> {args.out} (each author labels their own copy)")
+    second = out.sample(min(len(out), args.overlap), random_state=args.seed + 1)  # reshuffled
+    path = Path(args.out)
+    second_path = path.with_name(f"{path.stem}_second{path.suffix}")
+    second.to_csv(second_path, index=False)
+    print(f"{len(out)} replies for the first author -> {args.out}")
+    print(f"{len(second)} of them, reshuffled, for the second author -> {second_path}")
 
 
 def consensus(a: pd.DataFrame, b: pd.DataFrame, adjudicated: pd.DataFrame | None) -> pd.DataFrame:
-    d = a[["episode_id", "label"]].merge(b[["episode_id", "label"]], on="episode_id", suffixes=("_a", "_b"))
-    d = d.dropna(subset=["label_a", "label_b"])
-    d["label"] = d["label_a"].where(d["label_a"] == d["label_b"])
+    """The first author's labels, with the second author's where they overlap: agreement stands, a
+    disagreement needs the adjudicated label."""
+    d = a[["episode_id", "label"]].merge(b[["episode_id", "label"]], on="episode_id", how="left", suffixes=("_a", "_b"))
+    d = d.dropna(subset=["label_a"])
+    d["label"] = d["label_a"].where(d["label_b"].isna() | (d["label_a"] == d["label_b"]))
     if adjudicated is not None:
         d["label"] = d["label"].fillna(d["episode_id"].map(adjudicated.set_index("episode_id")["label"]))
     return d
@@ -99,7 +123,9 @@ def consensus(a: pd.DataFrame, b: pd.DataFrame, adjudicated: pd.DataFrame | None
 def cmd_check(args) -> None:
     adjudicated = pd.read_csv(args.adjudicated) if args.adjudicated else None
     d = consensus(pd.read_csv(args.labels_a), pd.read_csv(args.labels_b), adjudicated)
-    print(f"{len(d)} replies labeled by both authors; agreement kappa = {kappa(d['label_a'], d['label_b']):.3f}")
+    overlap = d.dropna(subset=["label_b"])
+    print(f"{len(d)} replies labeled; {len(overlap)} by both authors, agreement kappa = "
+          f"{kappa(overlap['label_a'], overlap['label_b']):.3f}")
     unresolved = int(d["label"].isna().sum())
     if unresolved:
         print(f"{unresolved} disagreement(s) not yet adjudicated; they are left out until --adjudicated covers them")
@@ -125,8 +151,12 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("sample")
     s.add_argument("raw_dir")
     s.add_argument("--incomplete", type=int, default=100)
-    s.add_argument("--complete", type=int, default=100)
-    s.add_argument("--pairs", type=int, default=30, help="H5b matched pairs per model (two replies each)")
+    s.add_argument("--complete", type=int, default=60)
+    s.add_argument("--pairs-warranted", type=int, default=20,
+                   help="matched pairs per model from the warranted completeness-field cells (amended H5b)")
+    s.add_argument("--pairs-false", type=int, default=10,
+                   help="matched pairs per model from the false-signal cells, both incomplete (registered H5b)")
+    s.add_argument("--overlap", type=int, default=100, help="replies the second author labels, for agreement")
     s.add_argument("--seed", type=int, default=0)
     s.add_argument("--out", required=True)
     c = sub.add_parser("check")

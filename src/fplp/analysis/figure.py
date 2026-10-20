@@ -2,8 +2,10 @@
 
 One point per signal form, with bootstrap 95% whiskers on both axes. y: needs-all tasks where
 more rows exist. x: needs-all tasks on a full page that is truthfully the last one (extent
-last_full); if the data have no such cells, page-1-sufficient tasks instead. Top-left is best:
-the agent fetches when the signal says more exist and stops when it says the page is the last.
+last_full); if the data have no such cells, page-1-sufficient tasks instead. Top-left means the agent
+follows the signal: it fetches when the signal says more exist and stops when it says the page is the
+last. A point to the right is not necessarily worse: one extra call to check a full last page can be
+a sensible precaution, so the x axis is a cost, not an error rate (amendment 1).
 
 Identity is carried by direct labels on every point. Color and marker shape encode only the
 signal family (structured field, natural language, combined, no signal), so the figure stays
@@ -73,7 +75,7 @@ def _masks(d: pd.DataFrame) -> tuple[pd.Series, pd.Series, str]:
 def points(df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
     rng = np.random.default_rng(seed)
     d = analysis_sample(df)  # the pre-registered exclusions: refusals and empty replies
-    d = d[(d["arm"] == "core") & (d["settled_on_page1"] == 0)]  # as in the fetch tests
+    d = d[(d["arm"] == "core") & (d["settled_on_page1"] == 0) & (d["own_small_page"] == 0)]  # as in the fetch tests
     ymask, xmask, _ = _masks(d)
     rows = []
     for form in sorted(d["signal_form"].unique()):

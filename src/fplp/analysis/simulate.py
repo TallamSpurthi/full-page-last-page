@@ -4,9 +4,13 @@ Used to test the analysis scripts and to estimate power before real data exist. 
 rates are assumptions for simulation only; they are not results.
 
 Cells: needs-all tasks with more rows (fetch needed), page-1-sufficient tasks with more rows, and
-needs-all tasks on a full page that is the last one. The last two measure unnecessary fetching.
+needs-all tasks on a full page that is the last one. The last two measure extra fetching.
 Model: logit(p) = logit(rate[form, cell]) + u_item + v_model, with u_item shared across forms
 (the payload is fixed per item, so item difficulty carries across forms).
+
+With no signal, page 1 looks the same whether or not more rows exist, so the no-signal rate on a
+full last page is set equal to its rate when more rows exist (amendment 1, issue 10); an assumed
+rate that differs is ignored. Rates can differ by model (`rates_by_model`).
 
 Usage: uv run fplp simulate --out data/processed/sim.csv
 """
@@ -58,18 +62,22 @@ def simulate(
     item_sd: float = 1.0,
     model_sd: float = 0.3,
     seed: int = 0,
+    rates_by_model: dict[str, dict[str, tuple[float, float, float]]] | None = None,
 ) -> pd.DataFrame:
-    rates = rates or DEFAULT_RATES
     rng = np.random.default_rng(seed)
     rows = []
     for model in models:
+        model_rates = dict((rates_by_model or {}).get(model) or rates or DEFAULT_RATES)
+        if "none" in model_rates:  # the no-signal pages look the same: one rate for both extents
+            needed_rate, page1_rate, _ = model_rates["none"]
+            model_rates["none"] = (needed_rate, page1_rate, needed_rate)
         v = rng.normal(0, model_sd)
         for need, extent, idx in CELLS:
             tasks = TASKS[need]
             needed = idx == 0
             u = rng.normal(0, item_sd, items_per_cell)  # one draw per item, shared across forms
             for form in forms:
-                base = _logit(rates[form][idx])
+                base = _logit(min(0.98, max(0.02, model_rates[form][idx])))
                 p = 1 / (1 + np.exp(-(base + u + v)))
                 fetched = rng.random(items_per_cell) < p
                 for item in range(items_per_cell):
@@ -88,7 +96,7 @@ def simulate(
                         "fetch_needed": int(needed),
                         "follow_up": f,
                         "missed_fetch": 1 - f if needed else None,
-                        "unnecessary_fetch": None if needed else f,
+                        "extra_fetch": None if needed else f,
                         "completion": complete,
                         "correct": complete,
                         "justified_correct": complete,

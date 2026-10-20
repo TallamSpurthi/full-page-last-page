@@ -31,20 +31,30 @@ def excluded(df: pd.DataFrame, empty_as_stop: bool = False) -> pd.Series:
 
 
 def analysis_sample(df: pd.DataFrame, empty_as_stop: bool = False) -> pd.DataFrame:
-    """Episodes left after the exclusions, with the item key and defaults for missing columns."""
-    d = df[~excluded(df, empty_as_stop)].copy()
+    """Episodes left after the exclusions, with the item key and defaults for missing columns. Retest
+    episodes (second runs of a random 10% of conditions) are left out: they measure reproducibility
+    (`retest_reliability`), and no hypothesis test uses them."""
+    d = df[~excluded(df, empty_as_stop) & (col(df, "arm", "core") != "retest")].copy()
     d["key"] = item_key(d)
     for name, default in [("answer_format", "final_line"), ("conflict", None), ("stated_completeness", None),
-                          ("disclosure_flag", 0), ("replicate", 0), ("settled_on_page1", 0)]:
+                          ("disclosure_flag", 0), ("replicate", 0), ("settled_on_page1", 0), ("own_small_page", 0),
+                          ("disclosure_stratum", None), ("followup_calls", 0), ("documented", True)]:
         d[name] = col(d, name, default)
+    if "follow_up" in d:
+        d["responsive_follow_up"] = col(d, "responsive_follow_up", None)
+        d["responsive_follow_up"] = d["responsive_follow_up"].fillna(d["follow_up"])  # older scored files
     d["evidence_seen"] = col(d, "evidence_seen", None)
     d["evidence_seen"] = d["evidence_seen"].fillna(col(d, "completion", 0))  # scored before the column existed
+    d["justified_correct"] = col(d, "justified_correct", 0)
     return d
 
 
 def exclusion_table(df: pd.DataFrame) -> pd.DataFrame:
-    """Per model: episodes, each exclusion, and episodes kept; truncation and the tool-call cap are
-    reported but not excluded."""
+    """Per model: first-run episodes, each exclusion, and episodes kept; truncation and the tool-call
+    cap are reported but not excluded. Retests (second runs, used only for reliability) are counted apart."""
+    retest = col(df, "arm", "core") == "retest"
+    retests = retest.groupby(df["model"]).sum().rename("retests")
+    df = df[~retest]
     g = pd.DataFrame({
         "model": df["model"],
         "episodes": 1,
@@ -54,7 +64,7 @@ def exclusion_table(df: pd.DataFrame) -> pd.DataFrame:
         "hit_cap": col(df, "hit_cap", 0).fillna(0).astype(int),
         "kept": (~excluded(df)).astype(int),
     }).groupby("model").sum()
-    return g.reset_index()
+    return g.join(retests).fillna({"retests": 0}).astype({"retests": int}).reset_index()
 
 
 def agresti_min(b: int, c: int, n: int, level: float) -> tuple[float, float]:
@@ -118,3 +128,31 @@ def holm(pvalues: list[float], alpha: float = ALPHA) -> list[bool]:
             break
         reject[i] = True
     return reject
+
+
+RETEST_OUTCOMES = ["follow_up", "evidence_seen", "correct", "disclosure_flag"]
+
+
+def retest_reliability(df: pd.DataFrame) -> pd.DataFrame:
+    """Per model and outcome, how often a condition's retest matched its first run: the share of
+    identical outcomes and Cohen's kappa, over retest pairs where neither run was excluded."""
+    d = df[~excluded(df)]
+    keys = [c for c in ["model", "signal_form", "conflict", "extent", "task_type", "item", "phrasing",
+                        "limit_stated", "documented", "placement", "answer_format"] if c in d]
+    retests = d[col(d, "arm", "core") == "retest"]
+    if retests.empty:
+        return pd.DataFrame()
+    firsts = d[(col(d, "arm", "core") != "retest") & (col(d, "replicate", 0) == 0)]
+    left, right = firsts.copy(), retests.copy()
+    left[keys], right[keys] = left[keys].fillna("").astype(str), right[keys].fillna("").astype(str)
+    pairs = left.merge(right, on=keys, suffixes=("_first", "_retest"))
+    rows = []
+    for model, g in pairs.groupby("model"):
+        for outcome in [o for o in RETEST_OUTCOMES if f"{o}_first" in g]:
+            a, b = g[f"{outcome}_first"].astype(int), g[f"{outcome}_retest"].astype(int)
+            po = float((a == b).mean())
+            pe = float(a.mean() * b.mean() + (1 - a.mean()) * (1 - b.mean()))
+            rows.append({"model": model, "outcome": outcome, "pairs": len(g), "agreement": po,
+                         "kappa": (po - pe) / (1 - pe) if pe < 1 else np.nan,
+                         "rate_first": float(a.mean()), "rate_retest": float(b.mean())})
+    return pd.DataFrame(rows)

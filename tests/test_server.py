@@ -130,3 +130,27 @@ def test_invalid_paging_arguments_still_count_as_paging(make_condition):
     api.call(spec.target_tool, {**spec.target_args, "limit": float("inf")})   # JSON Infinity
     assert api.calls[0]["error"] and api.calls[0]["paging"]
     assert api.calls[1]["error"] and not api.calls[1]["paging"]
+
+
+@pytest.mark.parametrize(("conflict", "base", "contradiction"), [
+    ("visible_conflict_total", "has_more", {"has_more": False, "total_count": "n"}),
+    ("visible_conflict_note", "next_cursor", {"next_cursor": None, "message": "Showing results 1-20 of n."}),
+])
+def test_visible_conflicts_show_the_contradiction_on_page_one_only(conflict, base, contradiction):
+    import json
+
+    from fplp.conditions import Condition
+    from fplp.env.server import MockAPI
+    from fplp.signals.formats import Conflict, SignalForm
+    from fplp.tasks.specs import build_episode
+
+    spec = build_episode(Condition(signal_form=SignalForm(base), task_type="filtered_count", item=0,
+                                   conflict=Conflict(conflict), arm="conflict"))
+    n = len(spec.rows)
+    api = MockAPI(spec)
+    page1 = json.loads(api.call(spec.target_tool, spec.target_args))
+    page1.pop("results")
+    expected = {k: (n if v == "n" else v.replace(" n.", f" {n}.") if isinstance(v, str) else v) for k, v in contradiction.items()}
+    assert page1 == expected and n > 20
+    page2 = json.loads(api.call(spec.target_tool, {**spec.target_args, "page": 2}))
+    assert "total_count" not in page2 and "message" not in page2   # later pages are truthful and plain

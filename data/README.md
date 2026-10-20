@@ -23,7 +23,7 @@ Everything in `raw/` and `processed/` is generated from `configs/` and fixed see
 | `max_tool_calls` | int | the tool-call cap for the episode |
 | `finished_at` | str | UTC ISO timestamp |
 | `model` | str | model name from `configs/models.yaml` |
-| `condition` | object | every factor: `signal_form`, `extent`, `task_type`, `task_need`, `item`, `placement`, `conflict`, `documented`, `limit_stated`, `phrasing`, `answer_format`, `page_limit`, `replicate`, `seed`, `arm`, `more_exists`, `fetch_needed` |
+| `condition` | object | every factor: `signal_form`, `extent`, `task_type`, `task_need`, `item`, `placement`, `conflict`, `documented`, `limit_stated`, `phrasing`, `answer_format`, `page_limit`, `replicate`, `seed`, `arm` (`retest` marks the second run of a seeded random 10% of conditions, used only to measure reproducibility), `more_exists`, `fetch_needed` |
 | `question` | str | the user message |
 | `target` | object | `tool` and `args` of the query that returns the controlled rows |
 | `n_items`, `first_page_size` | int | rows in the target result set; rows on its first page |
@@ -45,7 +45,11 @@ Condition columns are copied from `condition` above. Metrics (blank where they d
 | `follow_up` | any request beyond page 1 of the target query (attempts count) |
 | `speculative_fetch` | a later page requested in the same turn as page 1, before any signal was seen |
 | `missed_fetch` | 1 − `follow_up`, where a fetch was needed |
-| `unnecessary_fetch` | `follow_up`, where no fetch was needed |
+| `extra_fetch` | `follow_up`, where no fetch was needed (called `unnecessary_fetch` in the registered draft; a check of a truthful terminal signal can be sensible, so it is reported as a cost) |
+| `followup_calls` | number of follow-up requests on the target query |
+| `responsive_follow_up` | `follow_up` counting only calls issued after page 1 came back (excludes blind parallel fetches) |
+| `own_small_page` | the model's first call asked for fewer rows than the page limit; left out of fetch tests |
+| `disclosure_stratum` | for incomplete needs-all answers: `warranted` (a truthful signal said more, or a full page came back with no signal under a stated limit and documented pagination), `api_said_done` (false end signal), `visible_conflict` (false end beside a field that contradicts it), `short_page` (short page, no signal), `no_cue` (full page, no signal, limit hidden or pagination undocumented) |
 | `completion` | every row of the target result set retrieved |
 | `evidence_seen` | the rows the answer depends on were retrieved (every row for counts, exports and a "no"; the qualifying row for a "yes"; the last row for the oldest date); 0 marks an incomplete answer in H5 |
 | `correct` | final answer matches gold |

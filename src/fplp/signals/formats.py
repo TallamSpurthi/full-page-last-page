@@ -36,6 +36,8 @@ class Conflict(StrEnum):
 
     The four false-end levels say "done" in different forms while more rows exist, so trust can be
     compared across forms; false_more says "more" on a true last page, to test the other direction.
+    The two visible-conflict levels (amendment 1, H6) pair a false end with a second field on the same
+    page that contradicts it, so an agent that reads the whole response can see the error.
     """
 
     FALSE_END = "false_end"                # has_more: false, more rows exist
@@ -43,3 +45,5 @@ class Conflict(StrEnum):
     FALSE_TOTAL = "false_total"            # total_count equal to the rows shown, more rows exist
     FALSE_NOTE = "false_note"              # "Showing results 1-20 of 20.", more rows exist
     FALSE_MORE = "false_more"              # has_more: true on a true last page
+    VISIBLE_TOTAL = "visible_conflict_total"  # has_more: false beside a total_count above the rows shown
+    VISIBLE_NOTE = "visible_conflict_note"    # next_cursor: null beside "Showing results 1-20 of 87."

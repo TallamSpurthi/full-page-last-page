@@ -114,3 +114,28 @@ def test_dirty_flag_looks_only_at_code_and_configs(monkeypatch):
     status = next(a for a in seen if a[0] == "status")
     assert status[-len(prov.BEHAVIOR_PATHS):] == prov.BEHAVIOR_PATHS and "results" not in status
     assert info["git_dirty"] is False and info["git_sha"] == "abc123"
+
+
+def test_score_warns_when_the_served_model_changes(tmp_path, capsys):
+    run(tmp_path, setup(tmp_path))
+    log = tmp_path / "raw" / "run" / "s.jsonl"
+    recs = [json.loads(x) for x in log.read_text().splitlines()]
+    for i, r in enumerate(recs):
+        for t in r["turns"]:
+            t["served_model"] = "model-2026-09-28" if i else "model-2026-10-15"
+    log.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    score(tmp_path)
+    assert "served by 2 model versions" in capsys.readouterr().out
+
+
+def test_score_warns_when_the_served_model_differs_from_the_snapshot(tmp_path, capsys):
+    cfg = setup(tmp_path, models=("{name: s, provider: scripted, policy: follow_all, snapshot: model-2026-09-28}",))
+    run(tmp_path, cfg)
+    log = tmp_path / "raw" / "run" / "s.jsonl"
+    recs = [json.loads(x) for x in log.read_text().splitlines()]
+    for r in recs:
+        for t in r["turns"]:
+            t["served_model"] = "model-2026-10-15"
+    log.write_text("".join(json.dumps(r) + "\n" for r in recs))
+    score(tmp_path, "--config", str(cfg), "--models-file", str(tmp_path / "models.yaml"))
+    assert "not the recorded snapshot 'model-2026-09-28'" in capsys.readouterr().out

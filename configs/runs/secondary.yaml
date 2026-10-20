@@ -1,7 +1,8 @@
 # Secondary conditions: descriptive and exploratory, decided by no hypothesis. Run on gpt-oss-120b
 # only, after the main study, and reported briefly. Core cells in the same config (same seed, so
 # items pair) are the bases: no signal for the one-factor arms, has_more for placement and for the
-# false "more" signal (a truthful has_more on a real last page).
+# false "more" signal (a truthful has_more on a real last page). The documentation and answer-format
+# arms moved to main.yaml for every confirmatory model (amendment 1).
 name: secondary
 models: [gpt-oss-120b]
 signal_forms: [none, has_more, link_header, page_info, placeholder_row, nl_note]
@@ -16,6 +17,4 @@ arms:
   conflict: {levels: [false_more], task_need: [needs_all], answer_formats: [final_line, completeness]}
   phrasing: {base_form: none, levels: [neutral, explicit], task_need: [needs_all]}
   limit: {base_form: none, levels: [stated, unstated]}
-  documentation: {base_form: none, levels: [documented, undocumented]}
-  answer_format: {base_forms: [none], levels: [final_line, completeness]}
   placement: {base_form: has_more, levels: [top, bottom]}

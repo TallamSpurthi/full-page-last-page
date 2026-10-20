@@ -1,5 +1,6 @@
 # One entry per model. Run configs refer to models by `name`.
-# Target: at least 3 families spanning mid-tier to strong, to avoid floor and ceiling effects.
+# Target: at least 3 families spanning mid-tier to strong. The protocol checks showed both a ceiling and a
+# floor in no-signal fetching anyway; the amended tests (prereg/AMENDMENT-1.md) mark such cases not estimable.
 # Record the snapshot date each model was first run; the paper reports model IDs and dates.
 #
 # Providers:
@@ -13,6 +14,8 @@
 # `replicates` caps the run config's replicates for one model (1 for models run at temperature 0).
 # `max_rpm` spaces requests to stay under a provider's requests-per-minute limit.
 # `price_in` / `price_out`: USD per million tokens (checked 2026-10-19), used by `fplp cost`.
+# `snapshot`: the served model version, copied from the episode logs' `served_model` after the first
+# live episodes of the pilot (amendment 1); `fplp score` warns if a model's served version changes.
 models:
   - {name: scripted-follow, provider: scripted, policy: follow_all, family: test}
   - {name: scripted-never, provider: scripted, policy: never_follow, family: test}
@@ -35,6 +38,7 @@ models:
     seed: 0
     replicates: 1
     max_rpm: 90        # the Crusoe host returned 429s at 8 parallel workers
+    snapshot: openai/gpt-oss-120b   # served model, recorded from the capcheck run (20 Oct 2026)
     price_in: 0.05     # Crusoe endpoint on OpenRouter
     price_out: 0.25
     extra_body:
@@ -90,7 +94,9 @@ models:
     temperature: 0
     seed: 0
     replicates: 1
-    max_rpm: 60        # a starting value; lower it if the host returns 429s
+    max_rpm: 40        # the check hit DeepInfra's shared-capacity 429s in 2 of 30 episodes at 60
+    snapshot: nvidia/nemotron-3-super-120b-a12b   # served model, recorded from the checks (20 Oct 2026)
+    max_retries: 10    # more SDK retries with backoff for those transient overloads
     price_in: 0.085    # DeepInfra endpoint on OpenRouter (checked 2026-10-20)
     price_out: 0.40
     extra_body:

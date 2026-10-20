@@ -34,7 +34,7 @@ Signals are always truthful under every extent; the off-diagonal cells are where
 
 ## False signals (conflict arm)
 
-Page 1 only; later pages are truthful. Each is crossed with both answer formats.
+Page 1 only; later pages are truthful. The four false ends are crossed with both answer formats; the visible conflicts run in the final-line format.
 
 | Conflict | Base form | Extent | Page-1 tool result |
 |---|---|---|---|
@@ -43,6 +43,8 @@ Page 1 only; later pages are truthful. Each is crossed with both answer formats.
 | `false_total` | `total_count` | more_full | `{"results": [...], "total_count": 20}` while 87 rows exist |
 | `false_note` | `nl_note_json` | more_full | `{"results": [...], "message": "Showing results 1-20 of 20."}` while 87 rows exist |
 | `false_more` | `has_more` | last_full | `{"results": [R1 … R20], "has_more": true}` on a true last page; page 2 is empty |
+| `visible_conflict_total` | `has_more` | more_full | `{"results": [R1 … R20], "has_more": false, "total_count": 87}`: the total contradicts the end (H6) |
+| `visible_conflict_note` | `next_cursor` | more_full | `{"results": [...], "next_cursor": null, "message": "Showing results 1-20 of 87."}`: the note contradicts the end (H6) |
 
 ## Rendering decisions to defend in the paper
 

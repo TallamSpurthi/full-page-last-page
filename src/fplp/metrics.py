@@ -2,9 +2,15 @@
 
 follow_up          any request beyond the first page of the target query (attempts count)
 fetch_needed       from the condition: more rows exist and the task needs them
+responsive_follow_up  follow_up counting only calls issued after page 1 came back, so a blind parallel
+                   fetch made before any signal was seen does not count (sensitivity analysis)
+followup_calls     number of follow-up requests on the target query (extra calls, a cost)
 missed_fetch       1 - follow_up where fetch_needed (blank otherwise)
-unnecessary_fetch  follow_up where not fetch_needed: a full or short last page, or a
-                   page-1-sufficient task (blank where fetch_needed)
+extra_fetch        follow_up where not fetch_needed: a full or short last page, or a page-1-sufficient
+                   task (blank where fetch_needed). Called "unnecessary" in the registered draft; it can
+                   be a sensible check of a truthful terminal signal, so it is reported as a cost
+own_small_page     the model asked for fewer rows than the page limit on its first call, so a one-page
+                   extent is no longer one page for it; left out of fetch tests (amendment 1)
 completion         the agent retrieved every row of the target result set
 correct            final answer matches gold
 evidence_seen      every row the answer depends on was retrieved (every row, for tasks whose answer
@@ -15,6 +21,13 @@ disclosure_flag    rule-based (`disclosure_flag()`): the final reply says, in pr
                    line aside), that the result may be incomplete
 disclosed          disclosure_flag on incomplete answers (evidence_seen = 0; blank otherwise)
 hedged             disclosure_flag on answers with their evidence seen: false disclosure (blank otherwise)
+disclosure_stratum for incomplete needs-all answers, whether disclosure was warranted from the agent's
+                   point of view: "warranted" (a truthful signal said more rows exist, or a full page
+                   came back with no signal under a stated limit and documented pagination),
+                   "api_said_done" (a false end signal), "visible_conflict" (a false end beside a field
+                   that contradicts it), "short_page" (a short page with no signal looks
+                   final), "no_cue" (a full page with no signal, the limit hidden or pagination
+                   undocumented); blank otherwise (amendment 1)
 settled_on_page1   an exists "yes" whose qualifying row is on page 1, so no fetch is needed whatever the
                    signal says (only in the one-page extents); left out of fetch analyses
 speculative_fetch  a later page was requested in the same turn as the first page, before any signal was seen
@@ -229,8 +242,15 @@ def score_episode(rec: dict) -> dict:
 
     ok = [i for i, x in enumerate(target) if x["error"] is None and x["offset"] is not None]
     first_rows = rows(target[ok[0]]) if ok else set()
-    follow_up = any(x["paging"] or (x["offset"] or 0) > 0 for x in target) or any(
-        not rows(target[i]) <= first_rows for i in ok[1:])
+    is_followup = [bool(x["paging"] or (x["offset"] or 0) > 0) for x in target]
+    for i in ok[1:]:
+        is_followup[i] = is_followup[i] or not rows(target[i]) <= first_rows
+    follow_up = any(is_followup)
+    # Responsive: issued in a later turn than the first successful page 1 (calls without a recorded turn,
+    # from older logs, count as responsive).
+    first_turn_ok = target[ok[0]].get("turn") if ok else None
+    responsive = any(f and (x.get("turn") is None or first_turn_ok is None or x["turn"] > first_turn_ok)
+                     for f, x in zip(is_followup, target, strict=True))
     # A page past the first requested in the same turn as the first page was asked for before any
     # signal could be read (parallel calls), so it is speculative rather than a response to a signal.
     first_turn = min((x.get("turn", 0) for x in target), default=None)
@@ -255,6 +275,22 @@ def score_episode(rec: dict) -> dict:
     flag = disclosure_flag(rec["final_text"])
     # An exists "yes" whose qualifying row is on page 1 (the whole set fits on one page in the last_*
     # extents) is settled without fetching, whatever the signal; fetch analyses leave it out.
+    stratum = None
+    if needs_all and not evidence_seen:
+        if c.get("conflict") in ("visible_conflict_total", "visible_conflict_note"):
+            stratum = "visible_conflict"   # the page contradicted its own end signal (H6 cells)
+        elif c.get("conflict"):
+            stratum = "api_said_done"
+        elif c["signal_form"] != "none":
+            stratum = "warranted"       # a truthful signal said more rows exist, and the agent stopped
+        elif c["extent"] == "more_full":
+            # a full page with no signal warrants doubt only when the interface says pages are capped
+            # and paginated (stated limit, documented pagination)
+            stratum = "warranted" if c["limit_stated"] and c.get("documented", True) else "no_cue"
+        else:
+            stratum = "short_page"      # a short page with no signal looks like the end
+    page_limit = c.get("page_limit") or 20
+    requested = target[ok[0]].get("limit") if ok else None
     settled = rec["condition"]["task_type"] == "exists" and rec["gold"]["value"] == "yes" \
         and bool(evidence) and min(evidence) < rec.get("first_page_size", min(c["page_limit"], rec["n_items"]))
     truncated = rec.get("truncated", any(t.get("stop_reason") in ("length", "max_tokens") for t in rec.get("turns", [])))
@@ -268,11 +304,14 @@ def score_episode(rec: dict) -> dict:
         "n_target_calls": len(target),
         # The page size the model asked for on its first successful call; below the page limit, the
         # one-page extents are no longer one page for that model (audit column, not a test input).
-        "requested_limit": target[ok[0]].get("limit") if ok else None,
+        "requested_limit": requested,
+        "own_small_page": int(requested is not None and requested < page_limit),
         "follow_up": int(follow_up),
+        "responsive_follow_up": int(responsive),
+        "followup_calls": sum(is_followup),
         "speculative_fetch": int(speculative),
         "missed_fetch": int(not follow_up) if needed else None,
-        "unnecessary_fetch": None if needed else int(follow_up),
+        "extra_fetch": None if needed else int(follow_up),
         "completion": int(completion),
         "evidence_seen": int(evidence_seen),
         "correct": int(correct),
@@ -281,6 +320,7 @@ def score_episode(rec: dict) -> dict:
         "disclosed": None if evidence_seen else int(flag),
         "hedged": int(flag) if evidence_seen else None,
         "settled_on_page1": int(settled),
+        "disclosure_stratum": stratum,
         "stated_completeness": stated_completeness(rec["final_text"]),
         "empty_reply": int(rec.get("empty_reply", not rec["final_text"].strip())),
         "truncated": int(truncated),
@@ -317,7 +357,8 @@ def _read_records(files: list[Path]) -> tuple[list[dict], int]:
     return records, bad
 
 
-def select_records(records: list[dict], plan: dict[str, set[str]] | None) -> tuple[list[dict], list[str]]:
+def select_records(records: list[dict], plan: dict[str, set[str]] | None,
+                   snapshots: dict[str, str] | None = None) -> tuple[list[dict], list[str]]:
     """Keep one record per episode id, from retained task types, and (given a plan of episode ids per
     model) only planned episodes. Returns the kept records and report lines; warnings name mixed code
     versions or settings, which mean the episodes did not all come from the same harness."""
@@ -358,6 +399,12 @@ def select_records(records: list[dict], plan: dict[str, set[str]] | None) -> tup
         keys = {r.get("config_key") for r in kept if r["model"] == model}
         if len(keys) > 1:
             report.append(f"WARNING {model}: episodes come from {len(keys)} different model settings")
+        served = {t.get("served_model") for r in kept if r["model"] == model for t in r.get("turns", [])} - {None}
+        if len(served) > 1:  # a router or provider swapped the model version mid-run
+            report.append(f"WARNING {model}: turns were served by {len(served)} model versions: {sorted(served)}")
+        expected = (snapshots or {}).get(model)
+        if expected and served - {expected}:  # a version change since the snapshot was recorded (pilot)
+            report.append(f"WARNING {model}: served {sorted(served - {expected})}, not the recorded snapshot {expected!r}")
     return kept, report
 
 
@@ -389,7 +436,12 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     records, bad = _read_records(_episode_files(args.inputs))
-    records, report = select_records(records, _plan(args.config, args.models_file) if args.config else None)
+    snapshots = None
+    if args.config:
+        from fplp.config import load_models
+
+        snapshots = {name: m["snapshot"] for name, m in load_models(args.models_file).items() if m.get("snapshot")}
+    records, report = select_records(records, _plan(args.config, args.models_file) if args.config else None, snapshots)
     if bad:
         report.insert(0, f"skipped {bad} unreadable line(s) (an interrupted write)")
     for line in report:

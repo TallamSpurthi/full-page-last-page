@@ -17,6 +17,7 @@ from fplp.signals.formats import Conflict, Extent, Placement, SignalForm
 RUN_KEYS = {
     "name", "models", "signal_forms", "extents", "task_need", "task_types", "other_extent_task_need",
     "items_per_cell", "page_limit", "max_tool_calls", "default_placement", "replicates", "seed", "arms",
+    "retest_fraction",
 }
 REQUIRED_RUN_KEYS = {"name", "signal_forms", "task_need"}
 ARM_KEYS = {"base_form", "base_forms", "levels", "task_need", "extents", "answer_formats"}
@@ -28,6 +29,9 @@ ARM_LEVELS = {
     "answer_format": set(ANSWER_FORMATS),
     "extent": {e.value for e in Extent},
     "conflict": {c.value for c in Conflict},
+    # A second false-signal arm, so the visible conflicts (H6) can run in fewer answer formats than
+    # the false ends; its conditions belong to the "conflict" arm in the analysis.
+    "visible_conflict": {c.value for c in Conflict},
 }
 MODEL_KEYS = {
     "name", "provider", "family", "model_id", "base_url", "api_key_env", "temperature", "seed",
@@ -53,6 +57,8 @@ def validate_run_config(cfg: dict, *, require_items: bool = False) -> dict:
         raise ConfigError(f"unknown key(s) {sorted(unknown)}; allowed: {sorted(RUN_KEYS)}")
     if missing := REQUIRED_RUN_KEYS - set(cfg):
         raise ConfigError(f"missing key(s) {sorted(missing)}")
+    if not 0 <= cfg.get("retest_fraction", 0) <= 1:
+        raise ConfigError("retest_fraction must be between 0 and 1")
     if require_items and not cfg.get("items_per_cell"):
         raise ConfigError("items_per_cell must be set to run this config")
 

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass, field
+import random
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum, StrEnum
 
 from fplp.signals.formats import Conflict, Extent, Placement, SignalForm
@@ -35,6 +36,8 @@ CONFLICT_BASE_FORM = {
     Conflict.FALSE_TOTAL: SignalForm.TOTAL_COUNT,
     Conflict.FALSE_NOTE: SignalForm.NL_NOTE_JSON,
     Conflict.FALSE_MORE: SignalForm.HAS_MORE,
+    Conflict.VISIBLE_TOTAL: SignalForm.HAS_MORE,
+    Conflict.VISIBLE_NOTE: SignalForm.NEXT_CURSOR,
 }
 CONFLICT_EXTENT = {Conflict.FALSE_MORE: Extent.LAST_FULL}  # all others: MORE_FULL
 
@@ -134,9 +137,9 @@ def episode_id(model_cfg: dict, condition: Condition, max_tool_calls: int) -> st
 
 def planned(model_cfg: dict, conditions: list[Condition], max_tool_calls: int) -> list[tuple[str, Condition]]:
     """(episode id, condition) for every episode one model runs, after its replicate cap."""
-    cap = model_cfg.get("replicates")  # e.g. 1 for models run at temperature 0
+    cap = model_cfg.get("replicates")  # e.g. 1 for models run at temperature 0; retests are always run
     return [(episode_id(model_cfg, c, max_tool_calls), c) for c in conditions
-            if cap is None or c.replicate < cap]
+            if cap is None or c.replicate < cap or c.arm == "retest"]
 
 
 # One-factor arms: config key -> (Condition field, level parser).
@@ -203,7 +206,7 @@ def build_conditions(cfg: dict) -> list[Condition]:
             continue
         arm_needs = [TaskNeed(x) for x in arm.get("task_need", cfg["task_need"])]
         arm_extents = [Extent(x) for x in arm.get("extents", ["more_full"])]
-        if name == "conflict":
+        if name in ("conflict", "visible_conflict"):
             # Answer formats cross the conflict arm, so the completeness field is tested where
             # incomplete answers actually occur.
             for level in arm.get("levels", []):
@@ -224,4 +227,12 @@ def build_conditions(cfg: dict) -> list[Condition]:
                         overrides = {"extent": extent, field_name: parse(level)}
                         add(name, SignalForm(form), need, **overrides)
 
-    return list(out)
+    conditions = list(out)
+    if fraction := cfg.get("retest_fraction"):
+        # A seeded random share of the first runs is run a second time (arm "retest", the next
+        # replicate index) to measure how reproducible each model's decisions are; every hypothesis
+        # test uses the first run only (amendment 1).
+        firsts = sorted((c for c in conditions if c.replicate == 0), key=lambda c: c.identity())
+        chosen = random.Random(f"{base['seed']}:retest").sample(firsts, round(fraction * len(firsts)))
+        conditions += [replace(c, replicate=reps, arm="retest") for c in chosen]
+    return conditions

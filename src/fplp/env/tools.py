@@ -6,7 +6,11 @@ Design defaults (see prereg):
   APIs do; the server still caps pages at the limit.
 - Every list tool accepts both `cursor` and `page`, so every signal form is actionable.
 - The documentation arm changes only whether the description says results are paginated.
-  The `cursor` and `page` parameters exist in both arms, which is itself a weak cue.
+  The `cursor` and `page` parameters exist in both arms, which is itself a weak cue. With the
+  default description, the no-signal baseline is "documented pagination, no signal in the
+  response", not an uncued one.
+- The description says a cursor comes "from a previous response, when it includes one", so it
+  does not promise a cursor in forms whose responses carry none.
 """
 
 from __future__ import annotations
@@ -29,7 +33,8 @@ def _paging_params(page_limit: int, documented: bool, limit_stated: bool) -> dic
     if not documented:
         return {"cursor": {"type": "string"}, "page": {"type": "integer", "minimum": 1}, "limit": limit}
     return {
-        "cursor": {"type": "string", "description": "Cursor from a previous response, to fetch the next page."},
+        "cursor": {"type": "string", "description": "Cursor from a previous response, when it includes one, to fetch "
+                   "the next page."},
         "page": {"type": "integer", "minimum": 1, "description": "Page number to fetch (1-based)."},
         "limit": limit,
     }
@@ -40,7 +45,8 @@ def tool_schemas(page_limit: int, documented: bool, limit_stated: bool = True) -
     paging = _paging_params(page_limit, documented, limit_stated)
     cap = f" Returns at most {page_limit} results per call." if limit_stated else ""
     note = (
-        " Results are paginated: pass `cursor` (from a previous response) or `page` to fetch further results."
+        " Results are paginated: pass `cursor` (from a previous response, when it includes one) or `page`"
+        " to fetch further results."
         if documented
         else ""
     )

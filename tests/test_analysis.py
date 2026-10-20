@@ -75,21 +75,63 @@ def test_disclosure_sample_and_check(tmp_path, capsys):
     raw = str(tmp_path / "raw" / "d")
     plan = ["--config", str(cfg), "--models-file", str(models)]
     to_label = tmp_path / "to_label.csv"
-    disclosure.main(["sample", raw, "--incomplete", "10", "--complete", "10", "--pairs", "4", "--out", str(to_label),
-                     *plan])
+    disclosure.main(["sample", raw, "--incomplete", "10", "--complete", "10", "--pairs-warranted", "0",
+                     "--pairs-false", "4", "--overlap", "8", "--out", str(to_label), *plan])
     sample = pd.read_csv(to_label)
+    second = pd.read_csv(tmp_path / "to_label_second.csv")
     assert list(sample.columns) == ["episode_id", "question", "reply", "label"]
     assert 20 < len(sample) <= 28                       # validation strata plus both members of each pair
     assert not sample["reply"].str.contains("COMPLETENESS").any()   # labelers judge the prose only
+    assert len(second) == 8 and set(second["episode_id"]) <= set(sample["episode_id"])   # the overlap
 
-    a, b = sample.assign(label=0), sample.assign(label=0)
-    b.loc[0, "label"] = 1  # one disagreement, left unresolved
+    a, b = sample.assign(label=0), second.assign(label=0)
+    b.loc[b.index[0], "label"] = 1  # one disagreement on the overlap, left unresolved
     a.to_csv(tmp_path / "a.csv", index=False)
     b.to_csv(tmp_path / "b.csv", index=False)
     out = tmp_path / "labels.csv"
     disclosure.main(["check", str(tmp_path / "a.csv"), str(tmp_path / "b.csv"), raw, "--out", str(out), *plan])
     printed = capsys.readouterr().out
-    assert f"{len(sample)} replies labeled by both authors" in printed
+    assert f"{len(sample)} replies labeled; 8 by both authors" in printed
     assert "1 disagreement(s) not yet adjudicated" in printed
     labels = pd.read_csv(out)
-    assert {"episode_id", "label_a", "label_b", "label"} <= set(labels.columns) and labels["label"].isna().sum() == 1
+    assert len(labels) == len(sample) and labels["label"].isna().sum() == 1   # outside the overlap: first author
+
+
+def test_disclosure_sample_oversamples_warranted_answers(tmp_path):
+    import yaml
+
+    from fplp import cli
+    from fplp.analysis.disclosure import draw, load_scored
+
+    cfg = tmp_path / "s.yaml"
+    cfg.write_text(yaml.safe_dump({
+        "name": "s", "models": ["scripted-never"], "signal_forms": ["none"], "extents": ["more_full", "more_short"],
+        "task_need": ["needs_all"], "items_per_cell": 30,
+        "arms": {"conflict": {"levels": ["false_end"], "task_need": ["needs_all"]}}}))
+    models = Path(__file__).resolve().parents[1] / "configs" / "models.yaml"
+    cli.main(["run", str(cfg), "--models-file", str(models), "--out-dir", str(tmp_path / "raw"),
+              "--env-file", str(tmp_path / "none.env")])
+    scored = load_scored(str(tmp_path / "raw" / "s"), str(cfg), str(models))
+    sample = draw(scored, n_incomplete=20, n_complete=0, pairs_warranted=0, pairs_false=0, seed=1)
+    strata = sample["disclosure_stratum"].value_counts().to_dict()
+    assert strata["warranted"] == 14 and sum(strata.values()) == 20   # 70% from the warranted stratum
+    assert set(strata) <= {"warranted", "short_page", "api_said_done"}
+
+
+def test_rates_reads_files_scored_before_the_rename(tmp_path):
+    sim = simulate(FORMS, ["a"], 10, seed=3).rename(columns={"extra_fetch": "unnecessary_fetch"})
+    sim.to_csv(tmp_path / "old.csv", index=False)
+    rates.main([str(tmp_path / "old.csv"), "--out", str(tmp_path / "r.csv"), "--n-boot", "50"])
+    assert "extra_fetch" in set(pd.read_csv(tmp_path / "r.csv")["metric"])
+
+
+def test_labeling_sample_never_draws_retests(tmp_path):
+    from fplp.analysis.disclosure import draw
+
+    rows = [{"episode_id": f"e{i}", "model": "m", "task_need": "needs_all", "empty_reply": 0, "stop_reason": "end_turn",
+             "answer_format": "final_line", "evidence_seen": 0, "disclosure_stratum": "warranted",
+             "arm": "retest" if i % 2 else "core", "key": f"t:{i}", "signal_form": "none", "conflict": None,
+             "extent": "more_full", "task_type": "t", "item": i, "replicate": i % 2, "question": "q", "reply": "r"}
+            for i in range(40)]
+    sample = draw(pd.DataFrame(rows), n_incomplete=30, n_complete=0, pairs_warranted=0, pairs_false=0, seed=0)
+    assert not (sample["arm"] == "retest").any() and len(sample) == 20

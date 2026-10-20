@@ -101,3 +101,17 @@ def test_confirmatory_runs_share_no_episode_with_protocol_checks():
     checks = ids("check") | ids("check-wide") | ids("capcheck") | ids("nemotron-check")
     for name in ["pilot", "main", "secondary"]:
         assert not ids(name) & checks, name
+
+
+def test_retest_conditions_are_a_seeded_tenth_and_bypass_the_replicate_cap():
+    from fplp.conditions import build_conditions, planned
+
+    cfg = {"signal_forms": ["none", "has_more"], "task_need": ["needs_all"], "items_per_cell": 50, "seed": 1,
+           "retest_fraction": 0.1}
+    cs = build_conditions(cfg)
+    retests = [c for c in cs if c.arm == "retest"]
+    assert len(retests) == 10 and all(c.replicate == 1 for c in retests)
+    assert [c.identity() for c in build_conditions(cfg) if c.arm == "retest"] == [c.identity() for c in retests]
+    capped = {"name": "m", "provider": "scripted", "replicates": 1}
+    kept = [c for _, c in planned(capped, cs, 12)]
+    assert sum(c.arm == "retest" for c in kept) == 10 and len(kept) == 110   # first runs plus the retests
