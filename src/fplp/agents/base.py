@@ -51,6 +51,9 @@ class Turn:
     response_id: str | None = None
     served_by: str | None = None
     system_fingerprint: str | None = None
+    # On the forced final answer at the tool-call cap: the tool_choice sent ("none", or "auto" where
+    # the host cannot disable tools; a tool call in that turn is then not executed).
+    final_tool_choice: str | None = None
 
 
 class Session(ABC):

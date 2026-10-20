@@ -101,4 +101,6 @@ class _AnthropicSession(Session):
     def finalize(self, results: list[tuple[ToolCall, str]], notice: str) -> Turn:
         content = [*self._results(results), {"type": "text", "text": notice}]
         self.messages.append({"role": "user", "content": content})
-        return self._create(tool_choice={"type": "none"})
+        turn = self._create(tool_choice={"type": "none"})
+        turn.final_tool_choice = "none"
+        return turn

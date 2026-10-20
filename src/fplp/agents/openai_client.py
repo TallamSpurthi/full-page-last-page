@@ -38,6 +38,9 @@ class OpenAICompatibleClient(ModelClient):
         self.seed = seed
         self.max_tokens = max_tokens
         self.extra_body = extra_body
+        # tool_choice for the forced final answer; falls back to "auto" (with the cap notice) if the
+        # host rejects "none", as every gpt-oss host on OpenRouter did in the capcheck run.
+        self.final_tool_choice = "none"
         # vLLM accepts any key; "EMPTY" is its convention.
         self.client = OpenAI(
             base_url=base_url, api_key=os.environ.get(api_key_env) or "EMPTY", max_retries=max_retries
@@ -127,4 +130,21 @@ class _OpenAISession(Session):
     def finalize(self, results: list[tuple[ToolCall, str]], notice: str) -> Turn:
         self._append_results(results)
         self.messages.append({"role": "user", "content": notice})
-        return self._create(tool_choice="none")
+        choice = self.owner.final_tool_choice
+        try:
+            turn = self._create(tool_choice=choice)
+        except Exception as e:
+            if choice != "none" or not _rejects_tool_choice(e):
+                raise
+            # A rejected request is not billed: retry with "auto". The notice still says no more
+            # tool calls are possible, and the episode loop executes none.
+            self.owner.final_tool_choice = choice = "auto"
+            turn = self._create(tool_choice=choice)
+        turn.final_tool_choice = choice
+        return turn
+
+
+def _rejects_tool_choice(exc: Exception) -> bool:
+    """The host (or router) refused the request because of tool_choice "none"."""
+    text = str(exc).lower()
+    return getattr(exc, "status_code", None) in (400, 404) and ("tool compatibility" in text or "tool_choice" in text)

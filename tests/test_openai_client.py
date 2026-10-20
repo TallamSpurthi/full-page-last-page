@@ -135,3 +135,33 @@ def test_empty_glitch_with_no_tokens_is_retried(spec):
     client, _ = make([glitch])
     with pytest.raises(RuntimeError, match="0 completion tokens"):
         run_episode(client, spec, max_tool_calls=12)
+
+
+def test_host_that_rejects_tool_choice_none_falls_back_to_auto(spec):
+    class Rejected(Exception):
+        status_code = 404
+
+    rejection = Rejected("No endpoints found for openai/gpt-oss-120b. ... Filter by Tool Compatibility removed crusoe/bf16")
+
+    class Fake(FakeCompletions):
+        def create(self, **kwargs):
+            self.calls.append(copy.deepcopy(kwargs))
+            if kwargs["tool_choice"] == "none":
+                raise rejection
+            return self.script.pop(0)
+
+    client = OpenAICompatibleClient("gpt-test", "model-under-test", api_key_env="NO_SUCH_KEY")
+    fake = Fake([completion(calls=[page_call(spec)]), completion(calls=[page_call(spec, page=2)]),
+                 completion("FINAL ANSWER: 3", finish="stop")])
+    client.client = NS(chat=NS(completions=fake))
+    rec = run_episode(client, spec, max_tool_calls=1)
+    assert [c["tool_choice"] for c in fake.calls] == ["auto", "auto", "none", "auto"]
+    assert rec["hit_cap"] and rec["final_text"] == "FINAL ANSWER: 3"
+    assert rec["turns"][-1]["final_tool_choice"] == "auto" and client.final_tool_choice == "auto"
+
+
+def test_tool_call_in_the_final_turn_is_not_executed(spec):
+    client, fake = make([completion(calls=[page_call(spec)]), completion(calls=[page_call(spec, page=2)]),
+                         completion("FINAL ANSWER: 3", calls=[page_call(spec, page=3)], finish="tool_calls")])
+    rec = run_episode(client, spec, max_tool_calls=1)
+    assert len(rec["calls"]) == 1 and rec["final_text"] == "FINAL ANSWER: 3" and len(fake.calls) == 3

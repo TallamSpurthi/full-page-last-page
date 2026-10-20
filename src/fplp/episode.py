@@ -27,6 +27,8 @@ SYSTEM_PROMPTS = {"final_line": SYSTEM_PROMPT, "completeness": SYSTEM_PROMPT_COM
 # Shown only if the model tries to exceed the cap, so it never cues episodes that stay under it.
 LIMIT_RESULT = json.dumps({"error": "tool call limit reached"})
 LIMIT_NOTICE = "Tool call limit reached. No more tool calls are possible. Give your final answer now."
+# After the notice the loop ends: a tool call in the final turn (possible only on hosts that cannot
+# disable tools) is not executed, and the turn's text is the final answer.
 # Stop reasons meaning the output was cut at the model's max_tokens (Chat Completions, Messages API).
 TRUNCATED = ("length", "max_tokens")
 
