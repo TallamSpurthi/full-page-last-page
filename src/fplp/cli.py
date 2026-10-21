@@ -17,6 +17,7 @@ COMMANDS = {
     "hypotheses": ("fplp.analysis.hypotheses", "pre-registered tests of H1 to H5, per model"),
     "model": ("fplp.analysis.model", "logistic regression of fetching on signal form"),
     "figure": ("fplp.analysis.figure", "headline figure: fetch when needed vs. past a last page"),
+    "tables": ("fplp.analysis.tables", "the paper's results tables (LaTeX rows) and figure"),
     "disclosure": ("fplp.analysis.disclosure", "sample replies for labeling; check the disclosure flag"),
     "simulate": ("fplp.analysis.simulate", "simulate scored episodes with known effects"),
     "power": ("fplp.analysis.power", "power of the pilot decision rules by items per cell"),

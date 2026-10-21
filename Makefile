@@ -2,8 +2,9 @@
 RUN ?= smoke
 RAW := data/raw/$(RUN)
 SCORED := data/processed/$(RUN).csv
+MANUSCRIPT ?= ../Manuscript/current
 
-.PHONY: help setup lint test check dry-run run score analyze clean
+.PHONY: help setup lint test check dry-run run score analyze paper clean
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
@@ -34,6 +35,13 @@ analyze: score  ## Rates, go/no-go, hypothesis tests and headline figure for RUN
 	uv run fplp go-no-go $(SCORED) --out results/tables/$(RUN)_go_no_go.csv
 	uv run fplp hypotheses $(SCORED) --config $(if $(filter main,$(RUN)),configs/runs/main.yaml,none) --out results/tables/$(RUN)_hypotheses.csv
 	uv run fplp figure $(SCORED) --out results/figures/$(RUN)_calibration
+
+paper:  ## Paper tables and figure from the main study (after `make analyze RUN=main`), copied into MANUSCRIPT
+	@test -f results/tables/main_hypotheses.csv || { echo "results/tables/main_hypotheses.csv missing: run make analyze RUN=main first"; exit 1; }
+	uv run fplp tables results/tables/main_hypotheses.csv data/processed/main.csv --out-dir results/tex
+	mkdir -p "$(MANUSCRIPT)/tables" "$(MANUSCRIPT)/figures"
+	cp results/tex/*_rows.tex "$(MANUSCRIPT)/tables/"
+	cp results/tex/calibration.pdf "$(MANUSCRIPT)/figures/"
 
 clean:  ## Remove caches and build output (keeps data and results)
 	rm -rf .pytest_cache .ruff_cache build dist

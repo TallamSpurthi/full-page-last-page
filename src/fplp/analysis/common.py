@@ -131,6 +131,8 @@ def holm(pvalues: list[float], alpha: float = ALPHA) -> list[bool]:
 
 
 RETEST_OUTCOMES = ["follow_up", "evidence_seen", "correct", "disclosure_flag"]
+MODEL_NAMES = {"gpt-oss-120b": "gpt-oss-120b", "mistral-medium-3-5": "Mistral Medium 3.5",
+               "claude-sonnet-5-5": "Claude Sonnet 5.5", "nemotron-3-super": "Nemotron 3 Super"}
 
 
 def retest_reliability(df: pd.DataFrame) -> pd.DataFrame:

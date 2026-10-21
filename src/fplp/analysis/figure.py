@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from fplp.analysis.common import analysis_sample
+from fplp.analysis.common import MODEL_NAMES, analysis_sample
 
 INK = "#0b0b0b"
 INK_MUTED = "#52514e"
@@ -191,6 +191,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("scored_csv")
     parser.add_argument("--out", required=True, help="output path without extension; writes .pdf and .png")
     parser.add_argument("--facet-models", action="store_true")
+    parser.add_argument("--models", help="comma-separated panel order for --facet-models (default: alphabetical)")
     parser.add_argument("--width", type=float, default=3.33, help="inches; ACM single column is 3.33")
     parser.add_argument("--n-boot", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
@@ -202,7 +203,9 @@ def main(argv: list[str] | None = None) -> None:
 
     panels: list[tuple] = []
     if args.facet_models:
-        models = sorted(df["model"].unique())
+        present_models = set(df["model"].unique())
+        models = ([m for m in args.models.split(",") if m in present_models] if args.models
+                  else sorted(present_models))
         ncol = min(3, len(models))
         nrow = int(np.ceil(len(models) / ncol))
         fig, axes = plt.subplots(nrow, ncol, figsize=(args.width, args.width / ncol * nrow + 0.4),
@@ -211,7 +214,7 @@ def main(argv: list[str] | None = None) -> None:
         xmax = _upper(pd.concat([p["x_hi"] for p in all_pts]))
         ymax = _upper(pd.concat([p["y_hi"] for p in all_pts]))
         for ax, model, pts in zip(axes.flat, models, all_pts, strict=False):
-            draw(ax, pts, title=model, xmax=xmax, ymax=ymax)
+            draw(ax, pts, title=MODEL_NAMES.get(model, model), xmax=xmax, ymax=ymax)
             panels.append((ax, pts))
         for ax in axes.flat[len(models):]:
             ax.set_visible(False)
