@@ -385,3 +385,20 @@ def test_retests_are_left_out_of_the_tests_and_measure_reliability(scored):
     rel = retest_reliability(scored)
     assert set(rel["outcome"]) >= {"follow_up", "evidence_seen"}
     assert (rel["agreement"] == 1.0).all() and (rel["pairs"] > 0).all()   # scripted policies are deterministic
+
+
+def test_missing_cells_are_named_as_the_reason_a_test_is_not_estimable(scored):
+    # The pilot's situation: two main forms never run. The reason must name them, not the band.
+    pilot_like = scored[~scored["signal_form"].isin(["total_count", "cursor_plus_note"])]
+    detail, _ = run(pilot_like, n_boot=100, families=("registered", "amended"))
+    for h in ("A1", "H1", "H2"):
+        note = rows(detail, "amended", h, "overall", "scripted-signal")["note"].iloc[0]
+        assert "no data for total_count, cursor_plus_note" in note and "%" not in note, (h, note)
+    empty = rows(detail, "amended", "H1", "a", "scripted-signal")
+    empty = empty[empty["test"].str.startswith("total_count")]
+    assert empty["supported"].isna().all() and not empty["estimable"].any()   # no data: not estimable
+    registered = rows(detail, "registered", "H1", "a", "scripted-signal")
+    assert not registered[registered["test"].str.startswith("total_count")]["supported"].any()  # unchanged
+    # with every cell present, the band is the reason
+    note = rows(run(scored, n_boot=100, families=("amended",))[0], "amended", "H1", "overall", "scripted-if-full")["note"]
+    assert note.iloc[0] == "a not estimable: no-signal rate above 90%"

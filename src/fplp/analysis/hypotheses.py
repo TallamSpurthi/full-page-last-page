@@ -186,7 +186,10 @@ def _contrasts(out: _Rows, rng, n_boot, h, part, pairs, cell, label, value="foll
              for a, b in pairs]
     sig = holm([t["p"] for t in tests])
     for (a, b), t, s in zip(pairs, tests, sig, strict=True):
-        out.add(h, part, f"{a} - {b}, {label}", t, bool(s and t["diff"] > 0))
+        if out.family == "amended" and not t["n"]:  # no paired items: nothing to estimate
+            out.add(h, part, f"{a} - {b}, {label}", t, None, estimable=False)
+        else:
+            out.add(h, part, f"{a} - {b}, {label}", t, bool(s and t["diff"] > 0))
     return all(s and t["diff"] > 0 for t, s in zip(tests, sig, strict=True))
 
 
@@ -310,6 +313,13 @@ def _combine(parts: list[tuple[bool | None, bool]]) -> tuple[bool | None, bool]:
     return None, False
 
 
+def _why_not(cell: pd.DataFrame, forms: list[str], rate: float, low: bool) -> str:
+    """Why a contrast part against no signal is not estimable: missing cells first, then the band."""
+    if missing := [f for f in ["none", *forms] if not (cell.signal_form == f).any()]:
+        return f"no data for {', '.join(missing)}"
+    return "no-signal rate below 10%" if low else "no-signal rate above 90%"
+
+
 def _rate(cell: pd.DataFrame, value: str) -> float:
     return float(cell[value].mean()) if len(cell) else np.nan
 
@@ -326,10 +336,13 @@ def amended_tests(d: pd.DataFrame, n_boot: int, seed: int, validation: dict | No
 
     # A1 (RQ1-RQ2): the signal's value drives fetching. A no-signal page looks the same whether or not
     # more rows exist, so the comparison of the same form on the two extents cannot be defeated by a
-    # ceiling or floor in the no-signal rate; with no signal it is zero by construction (a reference).
+    # ceiling or floor in the no-signal rate; with no signal it is zero in expectation (a reference): nothing on
+    # a no-signal page tells the extents apart, though page-1 rows differ for some tasks and sampling adds noise.
     a1, a1_est = _contrasts_across(out, rng, n_boot, need, last, value)
+    a1_missing = [f for f in MAIN_EXPLICIT if not ((need.signal_form == f).any() and (last.signal_form == f).any())]
     out.add("A1", "overall", "every main explicit form: fetch when more rows exist - fetch on a real last page",
-            {}, a1 if a1_est else None, estimable=a1_est)
+            {}, a1 if a1_est else None, estimable=a1_est,
+            note="" if a1_est else f"not estimable: no data for {', '.join(a1_missing) or 'some paired items'}")
 
     # H1: (a) as registered, not estimable when the no-signal rate exceeds 90%; (b) the information-matched
     # pair, not estimable when total_count's rate exceeds 90% (no room for the note to be higher).
@@ -349,7 +362,7 @@ def amended_tests(d: pd.DataFrame, n_boot: int, seed: int, validation: dict | No
                    n_boot=n_boot), None)
     sup, est = _combine([(h1a if est1a else None, est1a), (h1b if est1b else None, est1b)])
     out.add("H1", "overall", f"a and b; no-signal rate when needed {p_need:.2f}", {}, sup, estimable=est,
-            note="" if est1a else "a not estimable: no-signal rate above 90%")
+            note="" if est1a else f"a not estimable: {_why_not(need, MAIN_EXPLICIT, p_need, low=False)}")
 
     # H2: (a) as registered, not estimable when the no-signal rate on a real last page is below 10%.
     p_last = _rate(last[last.signal_form == "none"], value)
@@ -357,7 +370,8 @@ def amended_tests(d: pd.DataFrame, n_boot: int, seed: int, validation: dict | No
     h2a = _contrasts(out, rng, n_boot, "H2", "a", [("none", f) for f in MAIN_EXPLICIT], last,
                      "fetch past a full last page", value)
     out.add("H2", "overall", f"a only (b is now H2b); no-signal rate on a real last page {p_last:.2f}", {},
-            h2a if est2 else None, estimable=est2, note="" if est2 else "not estimable: no-signal rate below 10%")
+            h2a if est2 else None, estimable=est2,
+            note="" if est2 else f"not estimable: {_why_not(last, MAIN_EXPLICIT, p_last, low=True)}")
     # H2b on its own: the information-matched pair only (a floor is a valid null here: the prediction is
     # that the note raises fetching above total_count's rate).
     page1 = c["page1"]
@@ -461,12 +475,14 @@ def amended_tests(d: pd.DataFrame, n_boot: int, seed: int, validation: dict | No
     h1u = _contrasts(out, rng, n_boot, "H1u", "a", [(f, "none") for f in UNDOCUMENTED_FORMS], u_need,
                      "undocumented, fetch when needed", value)
     out.add("H1u", "overall", f"H1a without the pagination cue; no-signal rate {pu_need:.2f}", {},
-            h1u if est_h1u else None, estimable=est_h1u, note="" if est_h1u else "not estimable: no-signal rate above 90%")
+            h1u if est_h1u else None, estimable=est_h1u,
+            note="" if est_h1u else f"not estimable: {_why_not(u_need, UNDOCUMENTED_FORMS, pu_need, low=False)}")
     est_h2u = bool(pu_last >= BAND[0]) and all((u_last.signal_form == f).any() for f in UNDOCUMENTED_FORMS)
     h2u = _contrasts(out, rng, n_boot, "H2u", "a", [("none", f) for f in UNDOCUMENTED_FORMS], u_last,
                      "undocumented, fetch past a full last page", value)
     out.add("H2u", "overall", f"H2a without the pagination cue; no-signal rate {pu_last:.2f}", {},
-            h2u if est_h2u else None, estimable=est_h2u, note="" if est_h2u else "not estimable: no-signal rate below 10%")
+            h2u if est_h2u else None, estimable=est_h2u,
+            note="" if est_h2u else f"not estimable: {_why_not(u_last, UNDOCUMENTED_FORMS, pu_last, low=True)}")
 
     # Context for H5b, from every episode before any hand-label filter: does the field itself change
     # how often answers are incomplete in the warranted cells?
@@ -545,7 +561,7 @@ def _contrasts_across(out: _Rows, rng, n_boot, need, last, value) -> tuple[bool,
     for f, t, s in zip(MAIN_EXPLICIT, tests, sig, strict=True):
         out.add("A1", "a", f"{f}: fetch when more rows exist - fetch on a real last page", t,
                 bool(s and t["diff"] > 0) if t["n"] else None, estimable=bool(t["n"]))
-    out.add("A1", "reference", "none: the same difference (zero by construction: the pages look the same)",
+    out.add("A1", "reference", "none: the same difference (zero in expectation: nothing on the page tells the extents apart)",
             paired(need[need.signal_form == "none"], last[last.signal_form == "none"], value, rng, n_boot=n_boot), None)
     return all(s and t["diff"] > 0 for t, s in zip(tests, sig, strict=True)), all(t["n"] for t in tests)
 
