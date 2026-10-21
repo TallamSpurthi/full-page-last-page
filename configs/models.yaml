@@ -76,6 +76,7 @@ models:
     prompt_cache: true
     price_cache_write: 2.50
     price_cache_read: 0.20
+    snapshot: claude-sonnet-5-5   # served model, recorded from the cap check (20 Oct 2026)
 
   # Optional frontier check, on a subset if the budget is tight. Rejects non-default temperature.
   - name: claude-opus-5-5
