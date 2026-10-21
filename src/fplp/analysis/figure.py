@@ -89,13 +89,16 @@ def points(df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
 
 # Label offsets tried in order (points): right, left, above, below, then diagonals and farther.
 OFFSETS = [(5, -2), (-5, -2), (0, 6), (0, -9), (5, 6), (-5, 6), (5, -9), (-5, -9),
-           (10, -2), (-10, -2), (0, 12), (0, -15), (12, 10), (-12, 10), (12, -14), (-12, -14)]
+           (10, -2), (-10, -2), (0, 12), (0, -15), (12, 10), (-12, 10), (12, -14), (-12, -14),
+           # farther out, with a leader line, for tight clusters
+           (24, 14), (24, -18), (30, 2), (36, 22), (36, -26), (18, 26), (18, -30), (44, 8), (44, -14)]
 
 
 def place_labels(ax, pts: pd.DataFrame) -> None:
     """Greedy label placement: each label takes the first offset that overlaps no placed
-    label and no marker; failing that, the offset with the least overlap. Labels far from
-    their point get a thin leader line."""
+    label, no marker and no other text in the panel, and stays inside the plot area (outside
+    it, labels collide with tick labels and axis titles); failing that, the offset with the
+    least overlap. Labels far from their point get a thin leader line."""
     fig = ax.figure
     renderer = fig.canvas.get_renderer()
     marker_boxes = []
@@ -104,11 +107,19 @@ def place_labels(ax, pts: pd.DataFrame) -> None:
         r = 4 * fig.dpi / 72
         marker_boxes.append((cx - r, cy - r, cx + r, cy + r))
     placed: list[tuple[float, float, float, float]] = []
+    for t in ax.texts:  # e.g. the "better" note
+        bb = t.get_window_extent(renderer)
+        placed.append((bb.x0, bb.y0, bb.x1, bb.y1))
+    frame = ax.get_window_extent(renderer)
+    frame = (frame.x0, frame.y0, frame.x1, frame.y1)
 
     def overlap(a, b) -> float:
         w = min(a[2], b[2]) - max(a[0], b[0])
         h = min(a[3], b[3]) - max(a[1], b[1])
         return w * h if w > 0 and h > 0 else 0.0
+
+    def outside(a) -> float:
+        return (a[2] - a[0]) * (a[3] - a[1]) - overlap(a, frame)
 
     for _, p in pts.sort_values("y", ascending=False).iterrows():
         best = None
@@ -119,7 +130,7 @@ def place_labels(ax, pts: pd.DataFrame) -> None:
                                zorder=4)
             bb = text.get_window_extent(renderer)
             box = (bb.x0 - 1, bb.y0 - 1, bb.x1 + 1, bb.y1 + 1)
-            score = sum(overlap(box, o) for o in placed + marker_boxes)
+            score = sum(overlap(box, o) for o in placed + marker_boxes) + 2 * outside(box)
             if best is None or score < best[0]:
                 if best is not None:
                     best[1].remove()
@@ -176,13 +187,13 @@ def draw(ax, pts: pd.DataFrame, title: str | None = None, xmax: float = 1.0, yma
         ax.set_title(title, fontsize=7.5, color=INK, loc="left")
 
 
-def legend(fig, present: set[str]) -> None:
+def legend(fig, present: set[str], ncol: int | None = None) -> None:
     handles = [
         plt.Line2D([], [], linestyle="none", marker=STYLE[f][1], color=STYLE[f][0],
                    markeredgecolor=SURFACE, markersize=5, label=f)
         for f in ("structured", "natural language", "combined", "no signal") if f in present
     ]
-    fig.legend(handles=handles, loc="upper center", ncol=len(handles), frameon=False,
+    fig.legend(handles=handles, loc="upper center", ncol=ncol or len(handles), frameon=False,
                fontsize=6.5, handletextpad=0.3, columnspacing=1.0, bbox_to_anchor=(0.5, 1.0))
 
 
@@ -192,7 +203,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", required=True, help="output path without extension; writes .pdf and .png")
     parser.add_argument("--facet-models", action="store_true")
     parser.add_argument("--models", help="comma-separated panel order for --facet-models (default: alphabetical)")
-    parser.add_argument("--width", type=float, default=3.33, help="inches; ACM single column is 3.33")
+    parser.add_argument("--width", type=float, default=3.33,
+                        help="inches; ACM single column is 3.33. With --facet-models, the width of three panels: "
+                             "each panel is a third of it, so one or two models print at the same size as three")
     parser.add_argument("--n-boot", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
@@ -208,7 +221,8 @@ def main(argv: list[str] | None = None) -> None:
                   else sorted(present_models))
         ncol = min(3, len(models))
         nrow = int(np.ceil(len(models) / ncol))
-        fig, axes = plt.subplots(nrow, ncol, figsize=(args.width, args.width / ncol * nrow + 0.4),
+        panel = args.width / 3
+        fig, axes = plt.subplots(nrow, ncol, figsize=(panel * ncol, panel * nrow + 0.4),
                                  sharex=True, sharey=True, squeeze=False)
         all_pts = [points(df[df["model"] == m], args.n_boot, args.seed) for m in models]
         xmax = _upper(pd.concat([p["x_hi"] for p in all_pts]))
@@ -226,9 +240,10 @@ def main(argv: list[str] | None = None) -> None:
 
     fig.supxlabel(_masks(df[df["arm"] == "core"])[2], fontsize=7, color=INK)
     fig.supylabel("Fetched more when the task needed all pages", fontsize=7, color=INK)
-    legend(fig, present)
+    narrow = fig.get_figwidth() < 3.0  # one facet panel: the legend wraps to two rows
+    legend(fig, present, ncol=2 if narrow else None)
     fig.patch.set_facecolor(SURFACE)
-    fig.tight_layout(rect=(0, 0, 1, 0.94))
+    fig.tight_layout(rect=(0, 0, 1, 0.88 if narrow else 0.94))
     for ax, pts in panels:
         place_labels(ax, pts)
     for ext in ("pdf", "png"):

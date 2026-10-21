@@ -14,7 +14,8 @@ order of --config (the pre-registered confirmatory set by default).
                         row-count-use gate
   false_rows.tex        fetch under each false signal against no signal, the same form's truthful
                         signal and a real last page ("a / b / c" in model order)
-  verdict_rows.tex      registered and amended verdicts per model, with the overall verdict
+  verdict_rows.tex      registered and amended verdicts per model, with the overall verdict ("pending"
+                        while a model in --config has no tests yet: the rule needs every model)
   reliability_rows.tex  retest agreement and Cohen's kappa per model
   calibration.pdf       the headline figure, one panel per model (`fplp figure --facet-models`)
   pilot_rows.tex        with --pilot: the go/no-go contrasts and per-model health from `fplp go-no-go
@@ -172,6 +173,8 @@ def _verdict(supported, estimable) -> str:
 
 
 def verdict_rows(detail: pd.DataFrame, models: list[str]) -> str:
+    # The overall rules count every confirmatory model, so with one still to run there is no verdict yet.
+    pending = any(m not in set(detail["model"]) for m in models)
     lines = []
     for family, hyps in (("amended", AMENDED), ("registered", REGISTERED)):
         fam = detail[(detail.family == family) & (detail.part == "overall")]
@@ -191,7 +194,7 @@ def verdict_rows(detail: pd.DataFrame, models: list[str]) -> str:
                 est = r["estimable"].iloc[0] if family == "amended" and len(r) else True
                 cells.append(_verdict(r["supported"].iloc[0], est) if len(r) else "--")
             total = overall.loc[h, "supported_overall"] if h in overall.index else "--"
-            total = {True: "yes", False: "no", "not estimable": "n.e."}.get(total, str(total))
+            total = "pending" if pending else {True: "yes", False: "no", "not estimable": "n.e."}.get(total, str(total))
             label = h + (" (reg.)" if family == "registered" else "")
             lines.append(_row(label, [*cells, rf"\textbf{{{total}}}"]))
     return "\n".join(lines) + "\n"

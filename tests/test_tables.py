@@ -106,10 +106,11 @@ def test_csv_round_trip_and_cli(tables, scored_path, tmp_path):
     assert read_detail(csv)["supported"].map(type).isin([bool, type(None)]).all()
 
 
-def test_a_model_without_tests_shows_dashes(tables):
+def test_a_model_without_tests_shows_dashes_and_no_overall_verdict(tables):
     detail, _, _ = tables
     text = verdict_rows(detail, [*MODELS, "absent-model"])
     assert all(cells(text, f"{h} &")[3] == "--" for h in ["A1", "H4"])
+    assert all(row.endswith(r"\textbf{pending} \\") for row in text.splitlines() if row != r"\midrule")
 
 
 def test_pilot_table_from_the_go_no_go_output(scored_path, tmp_path):

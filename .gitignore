@@ -33,3 +33,6 @@ data/spend-ledger.jsonl
 # Coverage reports
 .coverage
 htmlcov/
+
+# Interim analysis while a run is incomplete (regenerated from the full data)
+results/interim/
