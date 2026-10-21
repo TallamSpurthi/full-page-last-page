@@ -13,8 +13,10 @@ from fplp.episode import LIMIT_NOTICE, SYSTEM_PROMPT, run_episode
 from fplp.tasks.specs import build_episode
 
 
-def response(content, stop="tool_use", tokens_in=100, tokens_out=20):
-    return NS(content=content, stop_reason=stop, usage=NS(input_tokens=tokens_in, output_tokens=tokens_out))
+def response(content, stop="tool_use", tokens_in=100, tokens_out=20, cache_write=None, cache_read=None):
+    return NS(content=content, stop_reason=stop, usage=NS(input_tokens=tokens_in, output_tokens=tokens_out,
+                                                          cache_creation_input_tokens=cache_write,
+                                                          cache_read_input_tokens=cache_read))
 
 
 def tool_use(id_, spec, **extra_args):
@@ -95,3 +97,55 @@ def test_refusal_ends_episode_and_is_not_an_empty_reply(monkeypatch, spec):
     client, _ = make(monkeypatch, [response([], stop="refusal")])
     rec = run_episode(client, spec, max_tool_calls=12)
     assert rec["stop_reason"] == "refusal" and not rec["empty_reply"] and rec["calls"] == []
+
+
+def three_turns(spec, **usage):
+    return [response([tool_use("tu1", spec)], **usage), response([tool_use("tu2", spec, page=2)], **usage),
+            response([NS(type="text", text="FINAL ANSWER: 3")], stop="end_turn", **usage)]
+
+
+def marks(messages):
+    """(message index, block index) of every cache marker in a request."""
+    return [(i, j) for i, m in enumerate(messages) if isinstance(m["content"], list)
+            for j, b in enumerate(m["content"]) if isinstance(b, dict) and "cache_control" in b]
+
+
+def unmarked(messages):
+    """The prompt as the model reads it: string content as one text block, markers removed."""
+    out = []
+    for m in messages:
+        content = [{"type": "text", "text": m["content"]}] if isinstance(m["content"], str) else m["content"]
+        out.append({**m, "content": [{k: v for k, v in b.items() if k != "cache_control"} if isinstance(b, dict) else b
+                                     for b in content]})
+    return out
+
+
+def test_prompt_cache_marks_only_the_last_two_user_messages(monkeypatch, spec):
+    client, fake = make(monkeypatch, three_turns(spec), prompt_cache=True)
+    run_episode(client, spec, max_tool_calls=12)
+    first, third = fake.calls[0]["messages"], fake.calls[2]["messages"]
+    assert first[0]["content"] == [{"type": "text", "text": spec.question, "cache_control": {"type": "ephemeral"}}]
+    assert marks(third) == [(2, len(third[2]["content"]) - 1), (4, len(third[4]["content"]) - 1)]
+    assert all(len(marks(c["messages"])) <= 2 for c in fake.calls)    # the API allows at most four
+    assert all(m["role"] == "user" for c in fake.calls for m in [c["messages"][i] for i, _ in marks(c["messages"])])
+
+
+def test_prompt_cache_leaves_the_prompt_unchanged(monkeypatch, spec):
+    cached, fake_cached = make(monkeypatch, three_turns(spec), prompt_cache=True)
+    plain, fake_plain = make(monkeypatch, three_turns(spec))
+    run_episode(cached, spec, max_tool_calls=12)
+    run_episode(plain, spec, max_tool_calls=12)
+    assert not any(marks(c["messages"]) for c in fake_plain.calls)    # off unless configured
+    for a, b in zip(fake_cached.calls, fake_plain.calls, strict=True):
+        assert unmarked(a["messages"]) == unmarked(b["messages"])
+        assert {k: v for k, v in a.items() if k != "messages"} == {k: v for k, v in b.items() if k != "messages"}
+
+
+def test_cache_tokens_are_part_of_tokens_in(monkeypatch, spec):
+    client, _ = make(monkeypatch, three_turns(spec, tokens_in=100, cache_write=1_000, cache_read=500), prompt_cache=True)
+    rec = run_episode(client, spec, max_tool_calls=12)
+    assert (rec["turns"][0]["tokens_in"], rec["turns"][0]["cache_write"], rec["turns"][0]["cache_read"]) == (1_600, 1_000, 500)
+    assert (rec["tokens_in"], rec["cache_write"], rec["cache_read"]) == (4_800, 3_000, 1_500)
+    client, _ = make(monkeypatch, three_turns(spec))                  # no cache fields reported: zero
+    rec = run_episode(client, spec, max_tool_calls=12)
+    assert (rec["tokens_in"], rec["cache_write"], rec["cache_read"]) == (300, 0, 0)

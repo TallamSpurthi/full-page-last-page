@@ -328,6 +328,7 @@ def score_episode(rec: dict) -> dict:
         "stop_reason": rec["stop_reason"],
         "tokens_in": rec["tokens_in"],
         "tokens_out": rec["tokens_out"],
+        "cache_read": rec.get("cache_read", 0),
     }
 
 

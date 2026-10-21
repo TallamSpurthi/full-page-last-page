@@ -36,6 +36,7 @@ ARM_LEVELS = {
 MODEL_KEYS = {
     "name", "provider", "family", "model_id", "base_url", "api_key_env", "temperature", "seed",
     "effort", "max_tokens", "max_retries", "policy", "snapshot", "extra_body", "replicates", "max_rpm", "price_in", "price_out",
+    "prompt_cache", "price_cache_write", "price_cache_read",
 }
 PROVIDERS = {"anthropic", "openai_compatible", "scripted"}
 
@@ -105,6 +106,11 @@ def load_models(path: str | Path) -> dict[str, dict]:
             raise ConfigError(f"{path}: model {m.get('name')!r}: provider must be one of {sorted(PROVIDERS)}")
         if m["provider"] != "scripted" and not m.get("model_id"):
             raise ConfigError(f"{path}: model {m['name']!r}: model_id is required")
+        if m.get("prompt_cache") and m["provider"] != "anthropic":
+            raise ConfigError(f"{path}: model {m['name']!r}: prompt_cache is implemented for the anthropic provider only")
+        if m.get("prompt_cache") and m.get("price_in") is not None and (
+                m.get("price_cache_write") is None or m.get("price_cache_read") is None):
+            raise ConfigError(f"{path}: model {m['name']!r}: prompt_cache needs price_cache_write and price_cache_read")
         if m["name"] in models:
             raise ConfigError(f"{path}: duplicate model name {m['name']!r}")
         models[m["name"]] = m

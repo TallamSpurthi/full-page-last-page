@@ -28,7 +28,7 @@ from fplp.agents import make_client
 from fplp.budget import RESERVE_FACTOR, Budget, ModelPlan, format_plan, plan_model, record_spend
 from fplp.conditions import DEFAULT_MAX_TOOL_CALLS, Condition, build_conditions, config_key, planned
 from fplp.config import ConfigError, load_env_file, load_models, load_run_config
-from fplp.cost import episode_cost
+from fplp.cost import episode_cost, record_cost
 from fplp.episode import run_episode
 from fplp.provenance import provenance
 from fplp.tasks.specs import build_episode
@@ -200,7 +200,7 @@ def run_model(model_cfg: dict, todo: list, n_done: int, plan: ModelPlan, budget:
                         streak_hit.set()
                         stop.set()
             raise
-        cost = episode_cost(model_cfg, rec["tokens_in"], rec["tokens_out"]) or 0.0
+        cost = record_cost(model_cfg, rec) or 0.0
         budget.settle(reserve, cost)
         with in_row_lock:
             in_row[0] = 0
@@ -229,10 +229,13 @@ def run_model(model_cfg: dict, todo: list, n_done: int, plan: ModelPlan, budget:
         for f in futures:
             f.cancel()
 
-    def add_tokens(tokens_in: int, tokens_out: int) -> None:
+    def add_tokens(tokens_in: int, tokens_out: int, cache_write: int = 0, cache_read: int = 0) -> None:
         summary["tokens_in"] += tokens_in
         summary["tokens_out"] += tokens_out
-        summary["cost"] = episode_cost(model_cfg, summary["tokens_in"], summary["tokens_out"])
+        summary["cache_write"] += cache_write
+        summary["cache_read"] += cache_read
+        summary["cost"] = episode_cost(model_cfg, summary["tokens_in"], summary["tokens_out"],
+                                       summary["cache_write"], summary["cache_read"])
 
     def handle(fut, out, err) -> None:
         nonlocal empty
@@ -271,7 +274,7 @@ def run_model(model_cfg: dict, todo: list, n_done: int, plan: ModelPlan, budget:
         out.write(json.dumps(rec, ensure_ascii=False) + "\n")
         out.flush()
         summary["episodes"] += 1
-        add_tokens(rec["tokens_in"], rec["tokens_out"])
+        add_tokens(rec["tokens_in"], rec["tokens_out"], rec.get("cache_write", 0), rec.get("cache_read", 0))
         empty += rec["empty_reply"]
         if drift_hit.is_set() and not summary["cost_drift"]:
             summary["cost_drift"] = True
@@ -318,7 +321,8 @@ def run_model(model_cfg: dict, todo: list, n_done: int, plan: ModelPlan, budget:
     cost = summary["cost"]
     spend = f", about ${cost:.2f}" if cost is not None else ""
     print(f"{client.name}: {'stopped' if summary['interrupted'] else 'finished'}, {summary['failed']} failed; "
-          f"{summary['tokens_in']:,} tokens in, {summary['tokens_out']:,} out{spend}")
+          f"{summary['tokens_in']:,} tokens in ({summary['cache_read']:,} read from the prompt cache), "
+          f"{summary['tokens_out']:,} out{spend}")
     if summary["fatal"]:
         print(f"{client.name}: STOPPED: account error ({summary['fatal']}). No further requests were sent and no "
               f"episode's attempts were used. Fix the account (key, credit), then rerun the same command.")
@@ -432,7 +436,7 @@ def main(argv: list[str] | None = None) -> None:
     for name in names:
         done, todo, _ = work[name]
         summary = {"model": name, "episodes": 0, "failed": 0, "skipped": 0, "tokens_in": 0, "tokens_out": 0,
-                   "cost": 0.0, "interrupted": False, "fatal": None, "failure_streak": False, "cost_drift": False,
+                   "cache_write": 0, "cache_read": 0, "cost": 0.0, "interrupted": False, "fatal": None, "failure_streak": False, "cost_drift": False,
                    "host_mismatch": 0, "no_usage": 0}
         try:
             run_model(registry[name], todo, len(done), plans[name], budget, cfg, out_dir, args, prov, summary)

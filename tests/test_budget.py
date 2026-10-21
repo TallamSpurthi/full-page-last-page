@@ -227,3 +227,73 @@ def test_estimate_uses_the_runs_own_episodes_once_there_are_enough(tmp_path):
     own.write_text(own.read_text() * 2)
     plan = plan_model(entry, 1, tmp_path, "run")
     assert "this run" in plan.basis and plan.per_episode == pytest.approx(0.006)  # 18 own episodes only
+
+
+CACHED = {"price_in": 2.0, "price_out": 10.0, "price_cache_write": 2.5, "price_cache_read": 0.2}
+
+
+def test_cache_tokens_are_priced_separately():
+    from fplp.cost import episode_cost, record_cost
+
+    # 10,000 tokens in: 1,000 uncached, 2,000 written to the cache, 7,000 read from it; 100 out
+    assert episode_cost(CACHED, 10_000, 100, 2_000, 7_000) == pytest.approx(0.002 + 0.005 + 0.0014 + 0.001)
+    assert episode_cost(CACHED, 10_000, 100) == pytest.approx(0.021)            # nothing cached: full price
+    # without cache prices, writes cost 1.25x and reads the full input price: never understated
+    assert episode_cost({"price_in": 2.0, "price_out": 10.0}, 10_000, 100, 2_000, 7_000) == pytest.approx(0.022)
+    assert record_cost(CACHED, {"tokens_in": 10_000, "tokens_out": 100}) == pytest.approx(0.021)  # older logs
+
+
+SCRIPTED_CACHED = ("{name: s, provider: scripted, policy: follow_all, price_in: 2.0, price_out: 10.0, "
+                   "price_cache_write: 2.5, price_cache_read: 0.2}")
+
+
+def test_runs_charge_cached_tokens_at_cache_prices(tmp_path, monkeypatch):
+    def cached_episode(client, spec, max_tool_calls):
+        return {"tokens_in": 10_000, "tokens_out": 100, "cache_write": 2_000, "cache_read": 7_000, "empty_reply": False}
+
+    monkeypatch.setattr("fplp.run.run_episode", cached_episode)
+    cfg = write(tmp_path, [SCRIPTED_CACHED])
+    run(tmp_path, cfg, "--model", "s", "--max-cost", "5", "--yes")
+    ledger = [json.loads(x) for x in (tmp_path / "spend-ledger.jsonl").read_text().splitlines()]
+    n = ledger[-1]["episodes"]
+    assert n == 10 and ledger[-1]["cache_read"] == 70_000
+    assert ledger[-1]["budget_spent"] == pytest.approx(n * 0.0094) and ledger[-1]["cost"] == pytest.approx(n * 0.0094)
+
+
+def test_failed_episodes_charge_cached_turns_at_cache_prices(tmp_path, monkeypatch):
+    def failing(client, spec, max_tool_calls):
+        e = RuntimeError("provider error")
+        e.partial_tokens = (10_000, 100, 2_000, 7_000)
+        raise e
+
+    monkeypatch.setattr("fplp.run.run_episode", failing)
+    cfg = write(tmp_path, [SCRIPTED_CACHED])
+    with pytest.raises(SystemExit):
+        run(tmp_path, cfg, "--model", "s", "--max-cost", "5", "--yes")
+    ledger = [json.loads(x) for x in (tmp_path / "spend-ledger.jsonl").read_text().splitlines()]
+    assert ledger[-1]["budget_spent"] == pytest.approx(10 * 0.0094)   # ten failures in a row stop the run
+
+
+def test_estimates_use_logged_cache_tokens(tmp_path):
+    entry = {"name": "m", "provider": "anthropic", "model_id": "x", "prompt_cache": True, **CACHED}
+    (tmp_path / "r").mkdir()
+    log = tmp_path / "r" / "m.jsonl"
+    log.write_text(json.dumps({"tokens_in": 10_000, "tokens_out": 100}) + "\n")
+    plan = plan_model(entry, 1, tmp_path)
+    assert plan.per_episode == pytest.approx(0.021) and "without caching: likely high" in plan.basis
+    log.write_text(json.dumps({"tokens_in": 10_000, "tokens_out": 100, "cache_write": 2_000, "cache_read": 7_000}) + "\n")
+    plan = plan_model(entry, 1, tmp_path)
+    assert plan.per_episode == pytest.approx(0.0094) and "likely high" not in plan.basis
+
+
+@pytest.mark.parametrize("entry, message", [
+    ("{name: m, provider: openai_compatible, model_id: x, prompt_cache: true}", "anthropic provider only"),
+    ("{name: m, provider: anthropic, model_id: x, prompt_cache: true, price_in: 2, price_out: 10}", "price_cache_write"),
+])
+def test_prompt_cache_settings_are_validated(tmp_path, entry, message):
+    from fplp.config import ConfigError, load_models
+
+    (tmp_path / "models.yaml").write_text(f"models:\n  - {entry}\n")
+    with pytest.raises(ConfigError, match=message):
+        load_models(tmp_path / "models.yaml")
+    assert load_models("configs/models.yaml")["claude-sonnet-5-5"]["prompt_cache"] is True

@@ -19,6 +19,7 @@ def make_client(cfg: dict) -> ModelClient:
             max_tokens=cfg.get("max_tokens", 16000),
             max_retries=cfg.get("max_retries", 6),
             max_rpm=cfg.get("max_rpm"),
+            prompt_cache=bool(cfg.get("prompt_cache", False)),
         )
     if provider == "openai_compatible":
         from fplp.agents.openai_client import OpenAICompatibleClient

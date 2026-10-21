@@ -37,6 +37,15 @@ uv run fplp show data/raw/pilot/<name>.jsonl --n 3
 uv run fplp cost data/raw/pilot --project configs/runs/main.yaml   # budget from real token counts
 ```
 
+The pilot runs one model at a time, cheapest first, so a harness problem shows before Claude money is spent (each paid step only after approval; caps are examples):
+
+```sh
+uv run fplp run configs/runs/pilot.yaml --model gpt-oss-120b --max-cost 2          # all 600, about $0.26
+uv run fplp run configs/runs/pilot.yaml --model claude-sonnet-5-5 --max-episodes 10 --max-cost 2   # check
+uv run fplp run configs/runs/pilot.yaml --model claude-sonnet-5-5 --max-cost 20    # the rest (resumes)
+uv run fplp go-no-go data/processed/pilot.csv                                       # after make score RUN=pilot
+```
+
 `fplp --help` lists every command; `make help` lists every target.
 
 ## Pipeline

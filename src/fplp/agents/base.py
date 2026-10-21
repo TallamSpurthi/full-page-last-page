@@ -42,8 +42,11 @@ class Turn:
     text: str
     tool_calls: list[ToolCall] = field(default_factory=list)
     stop_reason: str | None = None
-    tokens_in: int = 0
+    tokens_in: int = 0   # every input token processed, cached or not
     tokens_out: int = 0
+    # Of tokens_in, those written to and read from the provider's prompt cache (priced differently).
+    cache_write: int = 0
+    cache_read: int = 0
     reasoning: str = ""  # reasoning text the provider returns, if any (for diagnosis only)
     # As reported by the API, for provenance: the model that served the request (a router may
     # resolve an alias), the response id, the host behind a router, and the backend fingerprint.

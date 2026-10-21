@@ -69,6 +69,13 @@ models:
     effort: high        # the model's default, fixed explicitly (decided 19 Oct 2026)
     price_in: 2.00
     price_out: 10.00
+    # Prompt caching (20 Oct 2026, before the pilot): each turn rereads the conversation so far from
+    # Anthropic's cache instead of paying full input price for it again. The prompt is unchanged, so
+    # it is not a behavior setting. Cache prices: Anthropic's 1.25x (5-minute write) and 0.1x (read)
+    # of price_in; confirm on Anthropic's pricing page.
+    prompt_cache: true
+    price_cache_write: 2.50
+    price_cache_read: 0.20
 
   # Optional frontier check, on a subset if the budget is tight. Rejects non-default temperature.
   - name: claude-opus-5-5

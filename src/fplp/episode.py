@@ -55,7 +55,8 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
             turns.append(session.finalize(results, LIMIT_NOTICE) if hit_cap else session.reply(results))
     except Exception as e:
         # Tokens of the turns that completed before the failure, so the run charges what was billed.
-        e.partial_tokens = (sum(t.tokens_in for t in turns), sum(t.tokens_out for t in turns))
+        e.partial_tokens = (sum(t.tokens_in for t in turns), sum(t.tokens_out for t in turns),
+                            sum(t.cache_write for t in turns), sum(t.cache_read for t in turns))
         raise
 
     return {
@@ -81,4 +82,6 @@ def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) 
         "max_tool_calls": max_tool_calls,
         "tokens_in": sum(t.tokens_in for t in turns),
         "tokens_out": sum(t.tokens_out for t in turns),
+        "cache_write": sum(t.cache_write for t in turns),
+        "cache_read": sum(t.cache_read for t in turns),
     }

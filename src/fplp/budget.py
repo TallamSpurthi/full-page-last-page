@@ -41,9 +41,12 @@ def is_paid(model_cfg: dict) -> bool:
 MIN_OWN_EPISODES = 10
 
 
-def mean_tokens(model_name: str, raw_root: Path, logs: list[Path] | None = None) -> tuple[float, float, int] | None:
-    """Mean tokens in/out per episode for a model, over the given logs or every log under raw_root."""
-    total_in = total_out = n = 0
+def mean_tokens(model_name: str, raw_root: Path, logs: list[Path] | None = None
+                ) -> tuple[float, float, int, float, float] | None:
+    """Mean tokens in, out, (count), cache writes and cache reads per episode for a model, over the
+    given logs or every log under raw_root. Logs from before prompt caching count no cache tokens, so
+    an estimate from them errs high for a model that now caches."""
+    total_in = total_out = total_cw = total_cr = n = 0
     for log in logs if logs is not None else raw_root.rglob(f"{model_name}.jsonl"):
         if not log.exists():
             continue
@@ -51,12 +54,16 @@ def mean_tokens(model_name: str, raw_root: Path, logs: list[Path] | None = None)
             for line in fh:
                 try:
                     rec = json.loads(line)
-                    total_in += rec["tokens_in"]
-                    total_out += rec["tokens_out"]
+                    tin, tout = rec["tokens_in"], rec["tokens_out"]
+                    cw, cr = rec.get("cache_write", 0), rec.get("cache_read", 0)
                 except (json.JSONDecodeError, KeyError, TypeError):
                     continue  # blank, or truncated by an interrupted write
+                total_in += tin
+                total_out += tout
+                total_cw += cw
+                total_cr += cr
                 n += 1
-    return (total_in / n, total_out / n, n) if n else None
+    return (total_in / n, total_out / n, n, total_cw / n, total_cr / n) if n else None
 
 
 @dataclass
@@ -80,12 +87,14 @@ def plan_model(model_cfg: dict, episodes: int, raw_root: Path, run_name: str | N
         if run_name else None
     observed = own if own and own[2] >= MIN_OWN_EPISODES else mean_tokens(model_cfg["name"], raw_root)
     if observed:
-        tin, tout, n = observed
+        tin, tout, n, cw, cr = observed
         basis = f"mean of {n} episodes of this run" if observed is own else f"mean of {n} logged episodes"
+        if model_cfg.get("prompt_cache") and not (cw or cr):
+            basis += " (logged without caching: likely high)"
     else:
-        tin, tout = DEFAULT_TOKENS
+        (tin, tout), cw, cr = DEFAULT_TOKENS, 0, 0
         basis = "no logs yet: high default"
-    return ModelPlan(model_cfg["name"], episodes, True, episode_cost(model_cfg, tin, tout), basis)
+    return ModelPlan(model_cfg["name"], episodes, True, episode_cost(model_cfg, tin, tout, cw, cr), basis)
 
 
 def format_plan(plans: list[ModelPlan], cap: float | None) -> str:
