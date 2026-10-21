@@ -58,6 +58,7 @@ models:
     max_rpm: 18        # OpenRouter caps new accounts at 20 requests/minute on this model
     price_in: 1.50
     price_out: 7.50
+    snapshot: mistralai/mistral-medium-3-5   # served model, recorded from the cap check (20 Oct 2026)
     extra_body:
       provider: {order: [mistral], allow_fallbacks: false, require_parameters: true}
 
