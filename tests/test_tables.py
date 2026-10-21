@@ -110,3 +110,23 @@ def test_a_model_without_tests_shows_dashes(tables):
     detail, _, _ = tables
     text = verdict_rows(detail, [*MODELS, "absent-model"])
     assert all(cells(text, f"{h} &")[3] == "--" for h in ["A1", "H4"])
+
+
+def test_pilot_table_from_the_go_no_go_output(scored_path, tmp_path):
+    from fplp.analysis.go_no_go import main as go_no_go
+
+    pilot = tmp_path / "go.csv"
+    go_no_go([str(scored_path), "--config", "none", "--out", str(pilot), "--n-boot", "50"])
+    assert (tmp_path / "go_models.csv").exists()
+    cli.main(["tables", "--pilot", str(pilot), "--out-dir", str(tmp_path / "tex"), "--config", "none"])
+    text = (tmp_path / "tex" / "pilot_rows.tex").read_text()
+    contrasts = pd.read_csv(pilot)
+    rows = [r for r in text.splitlines() if r.startswith("RQ")]
+    assert len(rows) == len(contrasts) and all(r.count("&") == 2 for r in rows)
+    assert text.count(r"\multicolumn") == pd.read_csv(tmp_path / "go_models.csv")["model"].nunique()
+    assert not (tmp_path / "tex" / "verdict_rows.tex").exists()   # the pilot alone writes no results table
+
+
+def test_tables_needs_inputs(tmp_path):
+    with pytest.raises(SystemExit):
+        cli.main(["tables", "--out-dir", str(tmp_path)])

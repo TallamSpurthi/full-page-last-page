@@ -18,6 +18,7 @@ Usage: uv run fplp go-no-go data/processed/pilot.csv
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -75,7 +76,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("scored_csv")
     parser.add_argument("--n-boot", type=int, default=2000)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", help="optional CSV of every contrast")
+    parser.add_argument("--out", help="optional CSV of every contrast (per-model health goes to <out>_models.csv)")
     parser.add_argument("--config", default="configs/runs/pilot.yaml",
                         help="run config whose planned episodes to check coverage against; `none` to skip")
     parser.add_argument("--models-file", default="configs/models.yaml")
@@ -103,6 +104,10 @@ def main(argv: list[str] | None = None) -> None:
           f"(protocol health ok: {decision['healthy']}; models passing: {', '.join(decision['models_passing']) or 'none'})")
     if args.out:
         decision["table"].to_csv(args.out, index=False)
+        out = Path(args.out)
+        models = pd.DataFrame(decision["detail"]).assign(
+            passing_contrasts=lambda x: x["passing_contrasts"].str.join("; "))
+        models.to_csv(out.with_name(f"{out.stem}_models{out.suffix}"), index=False)
 
 
 if __name__ == "__main__":

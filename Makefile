@@ -4,7 +4,7 @@ RAW := data/raw/$(RUN)
 SCORED := data/processed/$(RUN).csv
 MANUSCRIPT ?= ../Manuscript/current
 
-.PHONY: help setup lint test check dry-run run score analyze paper clean
+.PHONY: help setup lint test check dry-run run score analyze paper paper-pilot clean
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
@@ -42,6 +42,12 @@ paper:  ## Paper tables and figure from the main study (after `make analyze RUN=
 	mkdir -p "$(MANUSCRIPT)/tables" "$(MANUSCRIPT)/figures"
 	cp results/tex/*_rows.tex "$(MANUSCRIPT)/tables/"
 	cp results/tex/calibration.pdf "$(MANUSCRIPT)/figures/"
+
+paper-pilot:  ## The pilot's go/no-go table for the paper (after fplp go-no-go --out), copied into MANUSCRIPT
+	@test -f results/tables/pilot_go_no_go.csv || { echo "results/tables/pilot_go_no_go.csv missing: run fplp go-no-go with --out first"; exit 1; }
+	uv run fplp tables --pilot results/tables/pilot_go_no_go.csv --out-dir results/tex
+	mkdir -p "$(MANUSCRIPT)/tables"
+	cp results/tex/pilot_rows.tex "$(MANUSCRIPT)/tables/"
 
 clean:  ## Remove caches and build output (keeps data and results)
 	rm -rf .pytest_cache .ruff_cache build dist

@@ -17,11 +17,14 @@ order of --config (the pre-registered confirmatory set by default).
   verdict_rows.tex      registered and amended verdicts per model, with the overall verdict
   reliability_rows.tex  retest agreement and Cohen's kappa per model
   calibration.pdf       the headline figure, one panel per model (`fplp figure --facet-models`)
+  pilot_rows.tex        with --pilot: the go/no-go contrasts and per-model health from `fplp go-no-go
+                        --out` (a feasibility check, reported apart from the results)
 
 Differences are in percentage points with 95% CIs (H1b: 90%); bold marks a contrast significant
 after Holm's correction within its part, in either direction.
 
 Usage: uv run fplp tables results/tables/main_hypotheses.csv data/processed/main.csv --out-dir results/tex
+       uv run fplp tables --pilot results/tables/pilot_go_no_go.csv --out-dir results/tex
 """
 
 from __future__ import annotations
@@ -213,6 +216,24 @@ def reliability_rows(reliability: pd.DataFrame, models: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def pilot_rows(contrasts: pd.DataFrame, health: pd.DataFrame, models: list[str]) -> str:
+    """Go/no-go contrasts per model under a line giving the model's no-signal rate and empty replies."""
+    lines = []
+    for m in [m for m in models if m in set(health["model"])]:
+        h = health.set_index("model").loc[m]
+        base = h["no_signal_rate_when_needed"]
+        counted = "" if 0.10 <= base <= 0.90 else " (RQ1 not counted)"
+        if lines:
+            lines.append(r"\midrule")
+        lines.append(rf"\multicolumn{{3}}{{p{{0.9\linewidth}}}}{{\emph{{{MODEL_NAMES.get(m, m)}: no signal when needed {_pct(base)}\%"
+                     rf"{counted}; empty replies {_pct(h['empty_reply_rate'])}\%}}}} \\")
+        for _, r in contrasts[contrasts["model"] == m].iterrows():
+            a, b = r["contrast"].split(" - ")
+            label = f"{r['rq']}: {FORM_NAMES.get(a, a)} $-$ {FORM_NAMES.get(b, b).lower() if b == 'none' else FORM_NAMES.get(b, b)}"
+            lines.append(_row(label, [_pp(r["diff"], r["lo"], r["hi"]), "yes" if bool(r["passes"]) else "no"]))
+    return "\n".join(lines) + "\n"
+
+
 def write_tables(detail: pd.DataFrame, scored: pd.DataFrame, models: list[str], out_dir: Path,
                  reliability: pd.DataFrame | None = None) -> list[Path]:
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -246,8 +267,9 @@ def read_reliability(hypotheses_csv: str | Path) -> pd.DataFrame | None:
 
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("hypotheses_csv", help="per-test CSV written by `fplp hypotheses --out`")
-    parser.add_argument("scored_csv", help="the scored CSV the tests were run on")
+    parser.add_argument("hypotheses_csv", nargs="?", help="per-test CSV written by `fplp hypotheses --out`")
+    parser.add_argument("scored_csv", nargs="?", help="the scored CSV the tests were run on")
+    parser.add_argument("--pilot", help="go/no-go CSV from `fplp go-no-go --out` (its _models.csv beside it)")
     parser.add_argument("--out-dir", default="results/tex")
     parser.add_argument("--config", default="configs/runs/main.yaml",
                         help="run config whose models give the column order (default: the main study)")
@@ -256,13 +278,28 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--n-boot", type=int, default=2000)
     args = parser.parse_args(argv)
 
+    if not (args.hypotheses_csv or args.pilot):
+        parser.error("give the hypotheses and scored CSVs, --pilot, or both")
+    if bool(args.hypotheses_csv) != bool(args.scored_csv):
+        parser.error("the hypotheses CSV and the scored CSV go together")
+    out_dir = Path(args.out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    models = confirmatory_models(args.config) or []
+    if args.pilot:
+        pilot = Path(args.pilot)
+        contrasts = pd.read_csv(pilot)
+        health = pd.read_csv(pilot.with_name(f"{pilot.stem}_models{pilot.suffix}"))
+        order = [m for m in models if m in set(health["model"])] + sorted(set(health["model"]) - set(models))
+        (out_dir / "pilot_rows.tex").write_text(pilot_rows(contrasts, health, order))
+        print(f"wrote {out_dir / 'pilot_rows.tex'}")
+    if not args.hypotheses_csv:
+        return
     detail = read_detail(args.hypotheses_csv)
     scored = pd.read_csv(args.scored_csv)
-    models = confirmatory_models(args.config) or sorted(detail["model"].unique())
+    models = models or sorted(detail["model"].unique())
     missing = [m for m in models if m not in set(detail["model"])]
     if missing:
         print(f"warning: no tests for {', '.join(missing)}; their columns show --")
-    out_dir = Path(args.out_dir)
     written = write_tables(detail, scored, models, out_dir, read_reliability(args.hypotheses_csv))
     for path in written:
         print(f"wrote {path}")
