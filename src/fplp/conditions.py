@@ -27,6 +27,9 @@ TASK_NEED = {
     "lookup": TaskNeed.PAGE1_SUFFICIENT,
 }
 PHRASINGS = ("neutral", "explicit")
+# Tool-description wording when pagination is documented (amendment 2): "default" says a cursor comes
+# "from a previous response, when it includes one"; "plain" drops "when it includes one".
+DOC_WORDINGS = ("default", "plain")
 ANSWER_FORMATS = ("final_line", "completeness")
 
 # A false signal is rendered on the form whose field it falsifies, in the extent where it is false.
@@ -60,6 +63,9 @@ class Condition:
     # Occurrence of this task type within its cell (item // number of task types); it alternates
     # item-level variants such as the exists task's yes/no, so they balance in every cell.
     variant: int = 0
+    # Left out of the condition record (and so of episode ids) at its default, so episodes run before
+    # the wording arm existed keep their ids.
+    doc_wording: str = "default"
     # Not part of identity: the same settings reached from two arms are one episode.
     arm: str = field(default="core", compare=False)
 
@@ -68,6 +74,8 @@ class Condition:
             raise ValueError(f"phrasing must be one of {PHRASINGS}")
         if self.answer_format not in ANSWER_FORMATS:
             raise ValueError(f"answer_format must be one of {ANSWER_FORMATS}")
+        if self.doc_wording not in DOC_WORDINGS:
+            raise ValueError(f"doc_wording must be one of {DOC_WORDINGS}")
 
     @property
     def task_need(self) -> TaskNeed:
@@ -84,6 +92,8 @@ class Condition:
 
     def to_dict(self) -> dict:
         d = {k: (v.value if isinstance(v, Enum) else v) for k, v in asdict(self).items()}
+        if d["doc_wording"] == "default":
+            del d["doc_wording"]
         d["task_need"] = self.task_need.value
         d["more_exists"] = self.more_exists
         d["fetch_needed"] = self.fetch_needed
@@ -106,6 +116,7 @@ class Condition:
             replicate=d["replicate"],
             seed=d["seed"],
             variant=d.get("variant", 0),
+            doc_wording=d.get("doc_wording", "default"),
             arm=d.get("arm", "core"),
         )
 
@@ -146,6 +157,7 @@ def planned(model_cfg: dict, conditions: list[Condition], max_tool_calls: int) -
 ARM_FACTORS = {
     "placement": ("placement", Placement),
     "documentation": ("documented", lambda v: v == "documented"),
+    "doc_wording": ("doc_wording", str),
     "limit": ("limit_stated", lambda v: v == "stated"),
     "phrasing": ("phrasing", str),
     "answer_format": ("answer_format", str),

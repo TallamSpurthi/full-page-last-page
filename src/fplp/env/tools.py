@@ -10,7 +10,8 @@ Design defaults (see prereg):
   default description, the no-signal baseline is "documented pagination, no signal in the
   response", not an uncued one.
 - The description says a cursor comes "from a previous response, when it includes one", so it
-  does not promise a cursor in forms whose responses carry none.
+  does not promise a cursor in forms whose responses carry none. The "plain" wording (amendment 2,
+  exploratory) drops "when it includes one", to test whether that clause acts as an end cue.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ QUERY_ARG = {"list_orders": "customer", "search_products": "query", "list_ticket
 RESOURCE_PATHS = {"list_orders": "orders", "search_products": "products/search", "list_tickets": "tickets"}
 
 
-def _paging_params(page_limit: int, documented: bool, limit_stated: bool) -> dict:
+def _paging_params(page_limit: int, documented: bool, limit_stated: bool, wording: str = "default") -> dict:
     if limit_stated:
         limit = {
             "type": "integer",
@@ -33,23 +34,20 @@ def _paging_params(page_limit: int, documented: bool, limit_stated: bool) -> dic
     if not documented:
         return {"cursor": {"type": "string"}, "page": {"type": "integer", "minimum": 1}, "limit": limit}
     return {
-        "cursor": {"type": "string", "description": "Cursor from a previous response, when it includes one, to fetch "
+        "cursor": {"type": "string", "description": "Cursor from a previous response, to fetch the next page."
+                   if wording == "plain" else "Cursor from a previous response, when it includes one, to fetch "
                    "the next page."},
         "page": {"type": "integer", "minimum": 1, "description": "Page number to fetch (1-based)."},
         "limit": limit,
     }
 
 
-def tool_schemas(page_limit: int, documented: bool, limit_stated: bool = True) -> list[dict]:
+def tool_schemas(page_limit: int, documented: bool, limit_stated: bool = True, wording: str = "default") -> list[dict]:
     """Return tools as {"name", "description", "parameters"}; clients convert to their own format."""
-    paging = _paging_params(page_limit, documented, limit_stated)
+    paging = _paging_params(page_limit, documented, limit_stated, wording)
     cap = f" Returns at most {page_limit} results per call." if limit_stated else ""
-    note = (
-        " Results are paginated: pass `cursor` (from a previous response, when it includes one) or `page`"
-        " to fetch further results."
-        if documented
-        else ""
-    )
+    source = "from a previous response" if wording == "plain" else "from a previous response, when it includes one"
+    note = f" Results are paginated: pass `cursor` ({source}) or `page` to fetch further results." if documented else ""
 
     def listing(name: str, summary: str, arg: str, arg_schema: dict) -> dict:
         return {

@@ -48,8 +48,9 @@ def signals_more(tool_output: str, rows_seen: int) -> bool:
         return True
     if any(isinstance(r, str) for r in body.get("results", [])):
         return True
-    if "total_count" in body and body["total_count"] > rows_seen:
-        return True
+    for total in ("total_count", "total_matches"):
+        if total in body and body[total] > rows_seen:
+            return True
     m = _NOTE.search(tool_output)
     return bool(m and int(m.group(2)) < int(m.group(3)))
 

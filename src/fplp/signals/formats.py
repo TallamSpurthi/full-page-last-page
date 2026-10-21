@@ -8,6 +8,7 @@ class SignalForm(StrEnum):
     HAS_MORE = "has_more"                  # "has_more": true | false
     NEXT_CURSOR = "next_cursor"            # "next_cursor": "<opaque>" | null
     TOTAL_COUNT = "total_count"            # "total_count": M
+    TOTAL_MATCHES = "total_matches"        # "total_matches": M (amendment 2: the same total, unambiguously named)
     LINK_HEADER = "link_header"            # Link: <...>; rel="next", serialized into the result
     PAGE_INFO = "page_info"                # Relay-style pageInfo {hasNextPage, endCursor}
     NL_NOTE = "nl_note"                    # "Showing results 1-20 of 87." as text after the JSON

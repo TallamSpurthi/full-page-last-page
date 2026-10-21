@@ -33,6 +33,8 @@ def _signal_fields(
         return {"next_cursor": next_cursor if has_next else None}
     if form is SignalForm.TOTAL_COUNT:
         return {"total_count": total}
+    if form is SignalForm.TOTAL_MATCHES:
+        return {"total_matches": total}
     if form is SignalForm.LINK_HEADER:
         return {"headers": {"Link": f'<{next_url}>; rel="next"'} if has_next else {}}
     if form is SignalForm.PAGE_INFO:

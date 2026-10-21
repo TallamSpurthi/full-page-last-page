@@ -56,6 +56,7 @@ make run RUN=main MODEL=mistral-medium-3-5 MAX_EPISODES=10 MAX_COST=2 YES=1
 make run RUN=main MODEL=mistral-medium-3-5 MAX_COST=90 YES=1   # about 15 hours at 18 requests/minute
 make run RUN=main MODEL=claude-sonnet-5-5 MAX_COST=100 YES=1
 make run RUN=exploratory MAX_COST=10 YES=1                     # Nemotron, reported separately
+make run RUN=robustness MAX_COST=2 YES=1                       # amendment 2's exploratory checks, about $0.53
 make health RUN=main                                           # then make analyze RUN=main, make paper
 ```
 

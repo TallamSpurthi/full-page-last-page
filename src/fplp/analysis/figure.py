@@ -37,7 +37,7 @@ SURFACE = "#fcfcfb"
 
 FAMILY = {
     "has_more": "structured", "next_cursor": "structured", "total_count": "structured",
-    "link_header": "structured", "page_info": "structured",
+    "total_matches": "structured", "link_header": "structured", "page_info": "structured",
     "nl_note": "natural language", "nl_note_json": "natural language",
     "placeholder_row": "natural language", "cursor_plus_note": "combined", "none": "no signal",
 }
@@ -49,7 +49,7 @@ STYLE = {  # color, marker
 }
 LABEL = {
     "has_more": "has_more", "next_cursor": "next_cursor", "total_count": "total_count",
-    "link_header": "Link header", "page_info": "pageInfo", "nl_note": "NL note (text)",
+    "total_matches": "total_matches", "link_header": "Link header", "page_info": "pageInfo", "nl_note": "NL note (text)",
     "nl_note_json": "NL note (JSON)", "placeholder_row": "placeholder row",
     "cursor_plus_note": "cursor + note", "none": "no signal",
 }

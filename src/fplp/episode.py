@@ -36,7 +36,7 @@ TRUNCATED = ("length", "max_tokens")
 def run_episode(client: ModelClient, spec: EpisodeSpec, *, max_tool_calls: int) -> dict:
     api = MockAPI(spec)
     c = spec.condition
-    tools = tool_schemas(c.page_limit, c.documented, c.limit_stated)
+    tools = tool_schemas(c.page_limit, c.documented, c.limit_stated, c.doc_wording)
     session = client.open(SYSTEM_PROMPTS[c.answer_format], spec.question, tools, oracle=spec)
 
     turns: list = []

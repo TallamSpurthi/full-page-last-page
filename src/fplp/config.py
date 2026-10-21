@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from fplp.conditions import ANSWER_FORMATS, PHRASINGS, TASK_NEED, TaskNeed
+from fplp.conditions import ANSWER_FORMATS, DOC_WORDINGS, PHRASINGS, TASK_NEED, TaskNeed
 from fplp.signals.formats import Conflict, Extent, Placement, SignalForm
 
 RUN_KEYS = {
@@ -24,6 +24,7 @@ ARM_KEYS = {"base_form", "base_forms", "levels", "task_need", "extents", "answer
 ARM_LEVELS = {
     "placement": {p.value for p in Placement},
     "documentation": {"documented", "undocumented"},
+    "doc_wording": set(DOC_WORDINGS),
     "limit": {"stated", "unstated"},
     "phrasing": set(PHRASINGS),
     "answer_format": set(ANSWER_FORMATS),

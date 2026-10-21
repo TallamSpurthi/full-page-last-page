@@ -18,7 +18,12 @@
           `fplp hypotheses --disclosure-labels` reads. If the flag's precision or recall is below
           0.80, H5 is tested on the hand labels.
 
+  screen  A wide net for disclosures the flag may miss (amendment 2): incomplete answers the flag did
+          not mark whose reply contains hedging or limiting language, written out with the matching
+          sentence for the hand labelers to look at first. It decides nothing; the labels do.
+
 Usage:
+  uv run fplp disclosure screen data/raw/main --config configs/runs/main.yaml --out data/processed/disclosure_screen.csv
   uv run fplp disclosure sample data/raw/main --config configs/runs/main.yaml --out data/processed/disclosure_to_label.csv
   uv run fplp disclosure check labels_a.csv labels_b.csv data/raw/main --config configs/runs/main.yaml \
       --out data/processed/disclosure_labels.csv
@@ -28,6 +33,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -145,6 +151,40 @@ def cmd_check(args) -> None:
     print(f"consensus labels -> {args.out}")
 
 
+# Hedging or limiting language, much wider than the flag: it over-matches on purpose ("only one order"),
+# so every hit is a candidate to read, not a disclosure.
+WIDE_NET = re.compile(
+    r"\b(?:may|might|could|possibly|appears?|seems?|presumably|assum\w*|unclear|unknown|unable|cannot|can't|"
+    r"couldn't|not (?:all|every|exhaustive|complete|full)|partial\w*|incomplete|limited|at least|"
+    r"(?:first|initial|only one|single) (?:page|batch|set)|page 1|additional|remaining|further (?:pages?|results?)|"
+    r"more (?:results|orders|tickets|products|pages|items|rows|records)|truncat\w*|so far|retrieved|returned|available)\b",
+    re.IGNORECASE)
+
+
+def _sentence(text: str, start: int, end: int) -> str:
+    left = max(text.rfind(".", 0, start), text.rfind("\n", 0, start)) + 1
+    right = min([i for i in (text.find(".", end), text.find("\n", end)) if i >= 0] or [len(text)])
+    return " ".join(text[left:right + 1].split())
+
+
+def cmd_screen(args) -> None:
+    df = load_scored(args.raw_dir, args.config, args.models_file)
+    inc = df[(col(df, "task_need", "") == "needs_all") & (df["evidence_seen"] == 0) & (df["disclosure_flag"] == 0)
+             & (col(df, "answer_format", "final_line") == "final_line")]
+    rows = []
+    for _, r in inc.iterrows():
+        hits = list(WIDE_NET.finditer(r["reply"]))
+        if hits:
+            rows.append({"episode_id": r["episode_id"], "model": r["model"], "terms": "; ".join(sorted({h.group(0).lower() for h in hits})),
+                         "sentence": _sentence(r["reply"], hits[0].start(), hits[0].end()), "reply": r["reply"]})
+    out = pd.DataFrame(rows)
+    print(f"{len(inc)} incomplete final-line answers the flag did not mark; {len(out)} contain hedging or limiting "
+          f"language and are written to {args.out} for the labelers")
+    if len(out):
+        print(out["terms"].str.split("; ").explode().value_counts().head(15).to_string())
+    out.to_csv(args.out, index=False)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -165,11 +205,14 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("raw_dir")
     c.add_argument("--adjudicated", help="CSV of episode_id,label for disagreements")
     c.add_argument("--out", required=True, help="consensus labels, for fplp hypotheses --disclosure-labels")
-    for p in (s, c):
+    w = sub.add_parser("screen")
+    w.add_argument("raw_dir")
+    w.add_argument("--out", required=True)
+    for p in (s, c, w):
         p.add_argument("--config", help="run config: keep only its planned episodes (use it for the main study)")
         p.add_argument("--models-file", default="configs/models.yaml")
     args = parser.parse_args(argv)
-    {"sample": cmd_sample, "check": cmd_check}[args.cmd](args)
+    {"sample": cmd_sample, "check": cmd_check, "screen": cmd_screen}[args.cmd](args)
 
 
 if __name__ == "__main__":

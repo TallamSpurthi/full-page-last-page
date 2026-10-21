@@ -59,10 +59,11 @@ from pathlib import Path
 CONDITION_FIELDS = [
     "arm", "signal_form", "extent", "task_need", "task_type", "item", "placement", "conflict",
     "documented", "limit_stated", "phrasing", "answer_format", "page_limit", "replicate", "seed",
-    "more_exists", "fetch_needed",
+    "more_exists", "fetch_needed", "doc_wording",
 ]
 CONDITION_DEFAULTS = {
     "extent": "more_full", "limit_stated": True, "phrasing": "neutral", "answer_format": "final_line",
+    "doc_wording": "default",
 }
 
 # Explicit statements that the answer may be incomplete. Narration of the paging process ("the first

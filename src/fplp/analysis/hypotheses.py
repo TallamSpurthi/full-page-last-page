@@ -64,6 +64,7 @@ EQUIVALENCE = 0.10           # amended: "no difference" between forms needs the 
 # on the same extent and task need.
 DESCRIPTIVE_ARMS = {"phrasing": ("explicit 'all' wording", "none"), "limit": ("page limit hidden", "none"),
                     "documentation": ("pagination not documented", None),
+                    "doc_wording": ("pagination documented without 'when it includes one'", None),
                     "answer_format": ("completeness field", None), "placement": ("signal before the rows", "has_more")}
 PAIR_COLUMNS = ["signal_form", "conflict", "extent", "task_type", "item", "replicate", "phrasing",
                 "limit_stated", "documented", "placement"]
