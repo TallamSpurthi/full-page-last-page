@@ -46,6 +46,19 @@ uv run fplp run configs/runs/pilot.yaml --model claude-sonnet-5-5 --max-cost 20 
 uv run fplp go-no-go data/processed/pilot.csv                                       # after make score RUN=pilot
 ```
 
+The main study runs the same way, one model at a time, with a health check (`fplp health`: failures, empty replies, refusals, missing answer lines, wrong host or model, tool errors, per cell; no outcome rates) before each more expensive step. `make run` keeps a Mac awake with `caffeinate`; keep a laptop plugged in with the lid open. Each paid step only after approval; caps are examples:
+
+```sh
+make run RUN=main MODEL=gpt-oss-120b MAX_COST=5 YES=1          # every cell's first live run, about $1.81
+make run RUN=secondary MAX_COST=3 YES=1                        # descriptive arms, gpt-oss-120b, about $1.06
+make health RUN=main MODEL=gpt-oss-120b                        # clean in every cell before going on
+make run RUN=main MODEL=mistral-medium-3-5 MAX_EPISODES=10 MAX_COST=2 YES=1
+make run RUN=main MODEL=mistral-medium-3-5 MAX_COST=90 YES=1   # about 15 hours at 18 requests/minute
+make run RUN=main MODEL=claude-sonnet-5-5 MAX_COST=100 YES=1
+make run RUN=exploratory MAX_COST=10 YES=1                     # Nemotron, reported separately
+make health RUN=main                                           # then make analyze RUN=main, make paper
+```
+
 `fplp --help` lists every command; `make help` lists every target.
 
 ## Pipeline

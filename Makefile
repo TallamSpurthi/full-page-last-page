@@ -3,8 +3,10 @@ RUN ?= smoke
 RAW := data/raw/$(RUN)
 SCORED := data/processed/$(RUN).csv
 MANUSCRIPT ?= ../Manuscript/current
+# On macOS, keep the machine awake during runs (a sleeping laptop stops them; they resume, but lose time)
+AWAKE := $(if $(shell command -v caffeinate 2>/dev/null),caffeinate -i ,)
 
-.PHONY: help setup lint test check dry-run run score analyze paper paper-pilot clean
+.PHONY: help setup lint test check dry-run run health score analyze paper paper-pilot clean
 
 help:  ## List targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "} {printf "  %-10s %s\n", $$1, $$2}'
@@ -23,8 +25,11 @@ check: lint test  ## Lint and test (what CI runs)
 dry-run:  ## Print the episode plan and cost estimate for RUN
 	uv run fplp run configs/runs/$(RUN).yaml --dry-run
 
-run:  ## Run RUN (resumes). Paid models need MAX_COST=<usd>; confirm with YES=1 only after approval
-	uv run fplp run configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),) $(if $(MAX_COST),--max-cost $(MAX_COST),) $(if $(YES),--yes,)
+run:  ## Run RUN (resumes; MODEL, MAX_EPISODES). Paid models need MAX_COST=<usd>; YES=1 only after approval
+	$(AWAKE)uv run fplp run configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),) $(if $(MAX_EPISODES),--max-episodes $(MAX_EPISODES),) $(if $(MAX_COST),--max-cost $(MAX_COST),) $(if $(YES),--yes,)
+
+health:  ## Protocol health of RUN, cell by cell (MODEL to limit); no outcome rates
+	uv run fplp health $(RAW) --config configs/runs/$(RUN).yaml $(if $(MODEL),--model $(MODEL),)
 
 score:  ## Score RUN's planned episodes into data/processed/RUN.csv (reports missing ones)
 	uv run fplp score $(RAW) --config configs/runs/$(RUN).yaml --out $(SCORED)

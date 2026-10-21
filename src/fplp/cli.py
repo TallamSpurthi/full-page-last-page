@@ -12,6 +12,7 @@ COMMANDS = {
     "score": ("fplp.metrics", "score episode logs into one CSV row per episode"),
     "show": ("fplp.show", "print episode transcripts for qualitative review"),
     "cost": ("fplp.cost", "token use and cost per model; projects a planned run's cost"),
+    "health": ("fplp.health", "protocol health of a run, cell by cell (no outcome rates)"),
     "rates": ("fplp.analysis.rates", "per-cell rates with bootstrap 95% CIs"),
     "go-no-go": ("fplp.analysis.go_no_go", "apply the pilot decision rules"),
     "hypotheses": ("fplp.analysis.hypotheses", "pre-registered tests of H1 to H5, per model"),
