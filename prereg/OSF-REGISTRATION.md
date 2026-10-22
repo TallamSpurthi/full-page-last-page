@@ -16,7 +16,7 @@ Purpose: give an outside, timestamped record that the analysis was fixed before 
 
 ## What is frozen
 
-The repository at the commit that adds this file (record its hash on OSF). The files that define the tests and the remaining runs, and the data already collected, are fingerprinted here so that any later change can be detected (SHA-256; recompute with `shasum -a 256 <file>`). The data logs are not in the repository; they are released with the paper.
+The repository at the latest commit on `main` when you register (record its full hash on OSF; `git rev-parse HEAD` prints it). Check first that every fingerprint below still matches: `shasum -a 256 <file>` for each, or the snippet in the next section. The files that define the tests and the remaining runs, and the data already collected, are fingerprinted here so that any later change can be detected (SHA-256; recompute with `shasum -a 256 <file>`). The data logs are not in the repository; they are released with the paper.
 
 | File | SHA-256 |
 |---|---|
@@ -39,6 +39,12 @@ The repository at the commit that adds this file (record its hash on OSF). The f
 | `data/raw/secondary/gpt-oss-120b.jsonl` | `39525d6f96fcdeb5ae378e98415510457ff323aa8cb2f034b3443879f985e5a5` |
 
 ## How to register (about 30 minutes; needs an OSF account)
+
+0. Verify the fingerprints from the repository root:
+
+   ```sh
+   python3 -c "import hashlib,re,pathlib; t=pathlib.Path('prereg/OSF-REGISTRATION.md').read_text(); r=re.findall(r'\| \`([^\`]+)\` \| \`([0-9a-f]{64})\` \|',t); print([f for f,h in r if hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest()!=h] or 'all match')"
+   ```
 
 1. On osf.io, create a project (it can stay private) and upload: `prereg/PREREGISTRATION.md`, `prereg/PREREGISTRATION-registered-2026-10-19.md`, `prereg/AMENDMENT-1.md`, `prereg/AMENDMENT-2.md`, this file, and a zip of the repository at the frozen commit (`git archive --format=zip -o fplp-frozen.zip <commit>`).
 2. Choose "New registration", template "Open-Ended Registration". In the summary, paste the first two sections of this file and the frozen commit hash.
