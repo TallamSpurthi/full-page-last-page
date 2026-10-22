@@ -6,7 +6,15 @@ Target: WWW 2027 (research track, paper due 25 Oct 2026; short-paper fallback 9/
 
 ## Status
 
-The harness, analysis and paper draft are built and tested with scripted models and simulated data (`make check`). On 19 Oct 2026 the harness was checked against three real models; those protocol-check logs are in [data/protocol-checks/](data/protocol-checks/) and are not results. No pilot or main-study episode has been run. The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md), amended before the pilot by [prereg/AMENDMENT-1.md](prereg/AMENDMENT-1.md) (see [prereg/README.md](prereg/README.md)).
+As of 22 Oct 2026:
+
+- The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md) (registered 19 Oct), amended before the pilot by [prereg/AMENDMENT-1.md](prereg/AMENDMENT-1.md) and, with exploratory checks only, by [prereg/AMENDMENT-2.md](prereg/AMENDMENT-2.md). See [prereg/README.md](prereg/README.md).
+- Protocol checks (19 Oct, 768 episodes, not results): [data/protocol-checks/](data/protocol-checks/).
+- Pilot (20 Oct, 1,200 episodes): the pre-registered decision was GO ([results/tables/pilot_go_no_go.csv](results/tables/pilot_go_no_go.csv)).
+- Main study and secondary run on gpt-oss-120b (21 Oct): complete; results examined in an interim look, recorded in the changelog.
+- Main study on mistral-medium-3-5 and claude-sonnet-5-5, nemotron-3-super's exploratory run, and amendment 2's checks: not yet run. They wait for the coauthors' approval of the spending and for the OSF registration in [prereg/OSF-REGISTRATION.md](prereg/OSF-REGISTRATION.md).
+
+Episode logs and scored data are kept out of the repository (they are released with the paper); the code reproduces every number from them.
 
 ## Quickstart
 

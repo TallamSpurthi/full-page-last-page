@@ -2,7 +2,7 @@
 
 Purpose: give an outside, timestamped record that the analysis was fixed before the data of the runs that have not happened yet: mistral-medium-3-5's and claude-sonnet-5-5's main study, nemotron-3-super's exploratory run, and Amendment 2's checks. Our own record so far is the git history, plus GitHub's continuous-integration timestamps for the registration commit (`8077392`, 2026-10-20 01:17 UTC) and Amendment 1 (`b15cc3c`, 2026-10-20 14:57 UTC).
 
-## State of data collection at registration (21 October 2026)
+## State of data collection at registration (as of 22 October 2026)
 
 | Run | State |
 |---|---|
@@ -20,7 +20,7 @@ The repository at the commit that adds this file (record its hash on OSF). The f
 
 | File | SHA-256 |
 |---|---|
-| `prereg/PREREGISTRATION.md` | `6d4e87d0fb188dfc71d9d752b2979f1ccc90f0748ca49f4026343d75cab7c97b` |
+| `prereg/PREREGISTRATION.md` | `d4b2f95c9311961321bb029bdedbb05a86b7d11d6a31d1ac0d70f31e641fa680` |
 | `prereg/PREREGISTRATION-registered-2026-10-19.md` | `72540fb8e5b7349ad1ac1abde1f913807978c03cc8d144aa112d4b1abb8398bb` |
 | `prereg/AMENDMENT-1.md` | `6cc778220419b7eb49053c17bae22134d9427d7cdb599c6ecb78068737674fca` |
 | `prereg/AMENDMENT-2.md` | `0063f732d35f6a6aed33966a98c38baf3cdf071fc71a34b1b19b71d7ed6b82b4` |
