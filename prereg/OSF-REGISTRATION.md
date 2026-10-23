@@ -1,6 +1,8 @@
 # OSF registration: the analysis frozen before the remaining runs
 
-Purpose: give an outside, timestamped record that the analysis was fixed before the data of the runs that have not happened yet: mistral-medium-3-5's and claude-sonnet-5-5's main study, nemotron-3-super's exploratory run, and Amendment 2's checks. Our own record so far is the git history, plus GitHub's continuous-integration timestamps for the registration commit (`8077392`, 2026-10-20 01:17 UTC) and Amendment 1 (`b15cc3c`, 2026-10-20 14:57 UTC).
+**Not used.** On 23 Oct 2026 the authors decided not to register on OSF (changelog of `PREREGISTRATION.md`). The analysis frozen for the remaining runs is the code at commit `1b7f776`; the runs use the documentation-only commit that adds this note, pushed to GitHub before any run. The fingerprints below remain the record of the frozen files (the one for `PREREGISTRATION.md` matches that commit), and the registration steps further down were not carried out.
+
+Purpose as written: give an outside, timestamped record that the analysis was fixed before the data of the runs that have not happened yet: mistral-medium-3-5's and claude-sonnet-5-5's main study, nemotron-3-super's exploratory run, and Amendment 2's checks. Our own record so far is the git history, plus GitHub's continuous-integration timestamps for the registration commit (`8077392`, 2026-10-20 01:17 UTC) and Amendment 1 (`b15cc3c`, 2026-10-20 14:57 UTC).
 
 ## State of data collection at registration (as of 23 October 2026)
 
@@ -20,7 +22,7 @@ The repository at the latest commit on `main` when you register (record its full
 
 | File | SHA-256 |
 |---|---|
-| `prereg/PREREGISTRATION.md` | `e9b420ee6d737e330955fdc29b37b8992ff2d676d7d43040dc7ddbd99b731355` |
+| `prereg/PREREGISTRATION.md` | `c35a97af2b485c8eeb8a94a3dc25362a1970ab314c55e165f7de877902d82691` |
 | `prereg/PREREGISTRATION-registered-2026-10-19.md` | `72540fb8e5b7349ad1ac1abde1f913807978c03cc8d144aa112d4b1abb8398bb` |
 | `prereg/AMENDMENT-1.md` | `6cc778220419b7eb49053c17bae22134d9427d7cdb599c6ecb78068737674fca` |
 | `prereg/AMENDMENT-2.md` | `0063f732d35f6a6aed33966a98c38baf3cdf071fc71a34b1b19b71d7ed6b82b4` |
