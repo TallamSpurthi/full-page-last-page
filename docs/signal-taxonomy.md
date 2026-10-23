@@ -19,6 +19,14 @@ Every list tool accepts both `cursor` and `page`, so every form is actionable. T
 | `nl_note` | secondary | MCP fetch server style | `{"results": [...]}` then a new line: `Showing results 1-20 of 87.` |
 | `placeholder_row` | secondary | inline marker | `{"results": [R1 … R20, "[… 67 more not shown]"]}` |
 
+### Where each form comes from
+
+- **Standard API conventions:** `has_more` (Stripe), `next_cursor` (Slack, Google AIP-158, MCP list operations), `total_count` (OData, AIP-158), `link_header` (RFC 8288, GitHub) and `page_info` (GraphQL Relay).
+- **Agent tooling, not REST:** natural-language notes. MCP's reference fetch server appends a plain-text notice after the content when it truncates (`<error>Content truncated. Call the fetch tool with a start_index of {next_start} to get more content.</error>`), which `nl_note` follows. `nl_note_json` moves the same words into the JSON body as a controlled variant, so wording can be compared with `total_count`, which carries the same information.
+- **Candidate designs, no deployed precedent:** `cursor_plus_note` (what an agent tool or harness could add on top of an API's cursor) and `placeholder_row` (an inline marker, as studied for omission detection).
+
+Enterprise APIs use the same mechanisms under other names: Salesforce's query API returns `done` (the inverse of `has_more`) with `nextRecordsUrl` and `totalSize`; Oracle's cloud REST APIs return `hasMore` with `limit` and `offset`; OData services (Microsoft, SAP) return `@odata.nextLink`, absent on the last page. The study tests none of these names or envelopes (paper, limitations: open-web conventions).
+
 ## Extents
 
 Signals are always truthful under every extent; the off-diagonal cells are where the row count and the signal point different ways.
