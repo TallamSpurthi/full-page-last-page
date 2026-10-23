@@ -5,9 +5,10 @@
           (`--config`), spread evenly across models (amendment 1): 100 incomplete final-line answers,
           70 of them where disclosure was warranted (the amended H5a's stratum, where disclosures are
           likeliest) and 30 from the other strata; 60 complete final-line answers; and per model, 20
-          matched pairs from the warranted completeness-field cells (amended H5b, any outcome) and 10
-          from the false-signal cells with both answers incomplete (registered H5b), so both tests can
-          run on hand labels if the flag fails. Labelers see the question and the reply without its
+          matched pairs from the warranted completeness-field cells with an incomplete answer in either
+          format (amended H5b(a); pairs where both answers are complete differ by zero, changelog
+          23 Oct 2026) and 10 from the false-signal cells with both answers incomplete (registered H5b),
+          so both tests can run on hand labels if the flag fails. Labelers see the question and the reply without its
           COMPLETENESS line, shuffled, with no flag, stratum or condition. Overlap design (amendment 1):
           the first author labels the whole sample (`--out`); the second labels a random 100 of it,
           reshuffled (`<out>_second.csv`), so agreement can be measured. Each fills the `label` column:
@@ -89,7 +90,8 @@ def draw(df: pd.DataFrame, n_incomplete: int, n_complete: int, pairs_warranted: 
               _even(final[final["evidence_seen"] == 1], n_complete, rng)]
     pairs = matched_pairs(usable)
     no_conflict = pairs["conflict"].isin(["", "nan", "None"])
-    warranted_pairs = pairs[no_conflict & (pairs["extent"] == "more_full")]
+    can_differ = (pairs["evidence_seen_with"] == 0) | (pairs["evidence_seen_without"] == 0)
+    warranted_pairs = pairs[no_conflict & (pairs["extent"] == "more_full") & can_differ]
     false_pairs = pairs[~no_conflict & (pairs["evidence_seen_with"] == 0) & (pairs["evidence_seen_without"] == 0)]
     ids: set = set()
     for cells, n in [(warranted_pairs, pairs_warranted), (false_pairs, pairs_false)]:

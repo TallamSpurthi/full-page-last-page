@@ -34,15 +34,17 @@ health:  ## Protocol health of RUN, cell by cell (MODEL to limit); no outcome ra
 score:  ## Score RUN's planned episodes into data/processed/RUN.csv (reports missing ones)
 	uv run fplp score $(RAW) --config configs/runs/$(RUN).yaml --out $(SCORED)
 
-analyze: score  ## Rates, go/no-go, hypothesis tests and headline figure for RUN
+analyze: score  ## Rates, hypothesis tests and figure for RUN (go/no-go for the pilot only); LABELS=<consensus labels CSV>
 	mkdir -p results/tables results/figures
 	uv run fplp rates $(SCORED) --out results/tables/$(RUN)_rates.csv
-	uv run fplp go-no-go $(SCORED) --out results/tables/$(RUN)_go_no_go.csv
-	uv run fplp hypotheses $(SCORED) --config $(if $(filter main,$(RUN)),configs/runs/main.yaml,none) --out results/tables/$(RUN)_hypotheses.csv
+	$(if $(filter pilot,$(RUN)),uv run fplp go-no-go $(SCORED) --out results/tables/$(RUN)_go_no_go.csv,@echo "go-no-go: pilot only")
+	uv run fplp hypotheses $(SCORED) --config $(if $(filter main,$(RUN)),configs/runs/main.yaml,none) $(if $(LABELS),--disclosure-labels $(LABELS),) --out results/tables/$(RUN)_hypotheses.csv
+	uv run fplp stamp results/tables/$(RUN)_hypotheses.provenance.json $(SCORED) $(LABELS)
 	uv run fplp figure $(SCORED) --out results/figures/$(RUN)_calibration
 
-paper:  ## Paper tables and figure from the main study (after `make analyze RUN=main`), copied into MANUSCRIPT
+paper:  ## Paper tables and figure from the main study (after `make analyze RUN=main LABELS=...`), copied into MANUSCRIPT
 	@test -f results/tables/main_hypotheses.csv || { echo "results/tables/main_hypotheses.csv missing: run make analyze RUN=main first"; exit 1; }
+	@if grep -q "not yet validated" results/tables/main_hypotheses.csv; then echo "WARNING: H5 in results/tables/main_hypotheses.csv uses the disclosure flag before validation; after fplp disclosure check, rerun make analyze RUN=main LABELS=<consensus labels CSV>"; fi
 	uv run fplp tables results/tables/main_hypotheses.csv data/processed/main.csv --out-dir results/tex
 	mkdir -p "$(MANUSCRIPT)/tables" "$(MANUSCRIPT)/figures"
 	cp results/tex/*_rows.tex "$(MANUSCRIPT)/tables/"

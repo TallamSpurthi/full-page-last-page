@@ -125,6 +125,20 @@ def test_rates_reads_files_scored_before_the_rename(tmp_path):
     assert "extra_fetch" in set(pd.read_csv(tmp_path / "r.csv")["metric"])
 
 
+def test_warranted_pairs_are_drawn_where_the_answers_can_differ():
+    """H5b(a)'s labeled pairs come from pairs with an incomplete answer in either format: pairs where both
+    answers are complete differ by zero (changelog, 23 Oct 2026)."""
+    from fplp.analysis.disclosure import draw
+
+    rows = [{"episode_id": f"{fmt}-{i}", "model": "m", "task_need": "needs_all", "empty_reply": 0,
+             "stop_reason": "end_turn", "answer_format": fmt, "evidence_seen": 0 if i < 10 and fmt == "final_line" else 1,
+             "disclosure_stratum": None, "arm": "core", "key": f"t:{i}", "signal_form": "none", "conflict": None,
+             "extent": "more_full", "task_type": "t", "item": i, "replicate": 0}
+            for i in range(40) for fmt in ("final_line", "completeness")]
+    sample = draw(pd.DataFrame(rows), n_incomplete=0, n_complete=0, pairs_warranted=20, pairs_false=0, seed=0)
+    assert set(sample["item"]) == set(range(10)) and len(sample) == 20   # only the ten pairs that can differ
+
+
 def test_labeling_sample_never_draws_retests(tmp_path):
     from fplp.analysis.disclosure import draw
 

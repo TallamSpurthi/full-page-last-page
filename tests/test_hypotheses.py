@@ -182,6 +182,23 @@ def test_amended_h5b_needs_an_informative_field(with_field, itt, informative, su
     assert rows(detail, "amended", "H5b", "overall").iloc[0]["supported"] == supported
 
 
+def test_amended_h5b_informativeness_reads_the_line_under_the_hand_label_fallback():
+    """The flag fails validation and only a few field replies are labeled: (b) still uses every episode, reading
+    the COMPLETENESS line, and the version on labeled episodes is reported beside it (changelog, 23 Oct 2026)."""
+    df = synthetic_amended_h5b("honest")
+    few = df[df.answer_format == "completeness"].head(6)   # the flag (0) misses all six: recall 0, fallback
+    labels = pd.DataFrame({"episode_id": few["episode_id"], "label_a": 1, "label_b": 1, "label": 1})
+    detail, _ = run(df, n_boot=300, labels=labels, families=("amended",))
+    b = rows(detail, "amended", "H5b", "b").iloc[0]
+    assert b["estimable"] and b["supported"] and b["n"] == 40 and "COMPLETENESS line only" in b["test"]
+    beside = rows(detail, "amended", "H5b", "b (labeled episodes)").iloc[0]
+    assert pd.isna(beside["supported"]) and not beside["estimable"] and "hand labels" in beside["test"]
+    rescaled = rows(detail, "amended", "H5b", "a (rescaled)").iloc[0]
+    assert "x 0.50" in rescaled["test"] and pd.isna(rescaled["supported"])   # half the pairs can differ
+    flag_path, _ = run(df, n_boot=300, families=("amended",))
+    assert not {"b (labeled episodes)", "a (rescaled)"} & set(flag_path["part"])
+
+
 def test_amended_h5a_uses_only_warranted_strata():
     df = pd.DataFrame([episode(i, "final_line", incomplete=1) for i in range(30)]
                       + [episode(100 + i, "final_line", signal="has_more", conflict="false_end", incomplete=1)

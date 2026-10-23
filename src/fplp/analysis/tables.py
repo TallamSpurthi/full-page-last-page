@@ -20,6 +20,8 @@ order of --config (the pre-registered confirmatory set by default).
   calibration.pdf       the headline figure, one panel per model (`fplp figure --facet-models`)
   pilot_rows.tex        with --pilot: the go/no-go contrasts and per-model health from `fplp go-no-go
                         --out` (a feasibility check, reported apart from the results)
+  provenance.json       the commit and the SHA-256 of every input (`fplp stamp`); pilot_provenance.json
+                        for --pilot alone
 
 Differences are in percentage points with 95% CIs (H1b: 90%); bold marks a contrast significant
 after Holm's correction within its part, in either direction.
@@ -296,6 +298,7 @@ def main(argv: list[str] | None = None) -> None:
         (out_dir / "pilot_rows.tex").write_text(pilot_rows(contrasts, health, order))
         print(f"wrote {out_dir / 'pilot_rows.tex'}")
     if not args.hypotheses_csv:
+        _stamp(out_dir, [pilot, pilot.with_name(f"{pilot.stem}_models{pilot.suffix}")], "pilot_provenance.json")
         return
     detail = read_detail(args.hypotheses_csv)
     scored = pd.read_csv(args.scored_csv)
@@ -311,6 +314,15 @@ def main(argv: list[str] | None = None) -> None:
 
         figure.main([args.scored_csv, "--out", str(out_dir / "calibration"), "--facet-models",
                      "--models", ",".join(models), "--width", str(args.width), "--n-boot", str(args.n_boot)])
+    hyp = Path(args.hypotheses_csv)
+    _stamp(out_dir, [hyp, hyp.with_name(f"{hyp.stem}_retest{hyp.suffix}"), Path(args.scored_csv)], "provenance.json")
+
+
+def _stamp(out_dir: Path, inputs: list[Path], name: str) -> None:
+    """Record the commit and the checksums of the inputs beside the tables (`fplp stamp`)."""
+    from fplp.provenance import write_stamp
+
+    write_stamp(out_dir / name, [p for p in inputs if p.exists()])
 
 
 if __name__ == "__main__":

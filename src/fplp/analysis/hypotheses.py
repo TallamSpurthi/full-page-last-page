@@ -530,27 +530,58 @@ def amended_tests(d: pd.DataFrame, n_boot: int, seed: int, validation: dict | No
     out.add("H5b", "a", f"silent incomplete answers: without the field - with it, warranted cells; {source}", itt,
             h5b_a if est5b_a else None, estimable=est5b_a,
             note="" if est5b_a else f"not estimable: {varying} items with an incomplete answer, fewer than {MIN_ITEMS_H5B}")
-    with_field = dd[(dd["answer_format"] == "completeness") & dd["conflict"].isna() & (dd["task_need"] == "needs_all")
-                    & (dd["extent"] == "more_full")]
-    gaps = {}
-    for form in ["none", "has_more"]:
-        cell = with_field[with_field.signal_form == form]
-        inc, com = cell[cell["evidence_seen"] == 0], cell[cell["evidence_seen"] == 1]
-        gaps[form] = (_cluster_gap(inc, com, "disclosed_any", rng, n_boot), inc["key"].nunique(), com["key"].nunique())
+    fallback = validation is not None and not validation["use_flag"]
+    if fallback:
+        # The labeled pairs are drawn from those with an incomplete answer in either format (pairs where both
+        # answers are complete differ by zero), so the difference over every warranted pair is estimated as the
+        # labeled difference times the share of pairs that can differ, known without labels (changelog, 23 Oct 2026).
+        every = matched_pairs(d)
+        every = every[every["conflict"].isin(_NO_CONFLICT) & (every["extent"] == "more_full")]
+        share = float(((every["evidence_seen_with"] == 0) | (every["evidence_seen_without"] == 0)).mean()) \
+            if len(every) else np.nan
+        out.add("H5b", "a (rescaled)", f"the same over every warranted pair: labeled difference x {share:.2f}, the "
+                "share of pairs with an incomplete answer (descriptive)",
+                {**itt, **{k: itt[k] * share for k in ("diff", "lo", "hi")}}, None)
+    # Under the hand-label fallback, the labeling sample holds about 10 field replies per model in the no-signal
+    # cell, too few for (b)'s minimum, so (b) reads disclosure from the COMPLETENESS line alone, on every
+    # episode, which needs no label; the version on labeled episodes is reported beside it (changelog, 23 Oct 2026).
+    line_only = d.assign(disclosed_any=d["stated_completeness"].isin(["partial", "unknown"]).astype(float))
+    with_field, gaps = _informativeness(line_only if fallback else dd, rng, n_boot)
     gap, n_inc, n_com = gaps["none"]
     est5b_b = bool(n_inc >= MIN_ITEMS_H5B and n_com >= MIN_ITEMS_H5B)
     h5b_b = bool(np.isfinite(gap["lo"]) and gap["lo"] > 0)
-    out.add("H5b", "b", "with the field, no signal: disclosure on incomplete - on complete answers (informativeness)",
+    how = "; COMPLETENESS line only, every episode (hand-label fallback)" if fallback else ""
+    out.add("H5b", "b", f"with the field, no signal: disclosure on incomplete - on complete answers (informativeness){how}",
             gap, h5b_b if est5b_b else None, estimable=est5b_b,
             note="" if est5b_b else f"not estimable: {n_inc} items incomplete, {n_com} complete (need {MIN_ITEMS_H5B} each)")
     out.add("H5b", "descriptive", "with the field, truthful has_more: disclosure on incomplete - on complete answers",
             gaps["has_more"][0], None)
+    if fallback:
+        _, labeled = _informativeness(dd, rng, n_boot)
+        lgap, l_inc, l_com = labeled["none"]
+        l_est = bool(l_inc >= MIN_ITEMS_H5B and l_com >= MIN_ITEMS_H5B)
+        out.add("H5b", "b (labeled episodes)", f"the same on labeled episodes, prose or the line; {source}", lgap, None,
+                estimable=l_est, note="" if l_est else f"not estimable: {l_inc} items incomplete, {l_com} complete "
+                f"(need {MIN_ITEMS_H5B} each)")
     complete = with_field[with_field["evidence_seen"] == 1]
     out.add("H5b", "context (false alarms)", "with the field: partial/unknown on complete answers",
             _item_wilson(complete["stated_completeness"].isin(["partial", "unknown"]), complete["key"]), None)
     sup, est = _combine([(h5b_a if est5b_a else None, est5b_a), (h5b_b if est5b_b else None, est5b_b)])
     out.add("H5b", "overall", "a and b", {}, sup, estimable=est)
     return out.rows
+
+
+def _informativeness(d: pd.DataFrame, rng, n_boot) -> tuple[pd.DataFrame, dict]:
+    """H5b(b): in the warranted cells with the completeness field, disclosure (`disclosed_any`) on incomplete
+    minus on complete answers, per form (no signal, truthful has_more), with the items on each side."""
+    with_field = d[(d["answer_format"] == "completeness") & d["conflict"].isna() & (d["task_need"] == "needs_all")
+                   & (d["extent"] == "more_full")]
+    gaps = {}
+    for form in ["none", "has_more"]:
+        cell = with_field[with_field.signal_form == form]
+        inc, com = cell[cell["evidence_seen"] == 0], cell[cell["evidence_seen"] == 1]
+        gaps[form] = (_cluster_gap(inc, com, "disclosed_any", rng, n_boot), inc["key"].nunique(), com["key"].nunique())
+    return with_field, gaps
 
 
 def _contrasts_across(out: _Rows, rng, n_boot, need, last, value) -> tuple[bool, bool]:

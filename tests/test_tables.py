@@ -1,6 +1,7 @@
 """The paper's tables come from the analysis output unchanged: verdicts match `fplp hypotheses`, a CSV
 round trip changes nothing, and the cells read the right rows."""
 
+import json
 from pathlib import Path
 
 import pandas as pd
@@ -104,6 +105,8 @@ def test_csv_round_trip_and_cli(tables, scored_path, tmp_path):
         assert (tmp_path / "tex" / p.name).read_text() == p.read_text(), p.name
     assert (tmp_path / "tex" / "calibration.pdf").stat().st_size > 0
     assert read_detail(csv)["supported"].map(type).isin([bool, type(None)]).all()
+    stamp = json.loads((tmp_path / "tex" / "provenance.json").read_text())
+    assert set(stamp["inputs"]) == {str(csv), str(tmp_path / "h_retest.csv"), str(scored_path)}
 
 
 def test_a_model_without_tests_shows_dashes_and_no_overall_verdict(tables):

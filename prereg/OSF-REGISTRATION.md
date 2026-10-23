@@ -2,7 +2,7 @@
 
 Purpose: give an outside, timestamped record that the analysis was fixed before the data of the runs that have not happened yet: mistral-medium-3-5's and claude-sonnet-5-5's main study, nemotron-3-super's exploratory run, and Amendment 2's checks. Our own record so far is the git history, plus GitHub's continuous-integration timestamps for the registration commit (`8077392`, 2026-10-20 01:17 UTC) and Amendment 1 (`b15cc3c`, 2026-10-20 14:57 UTC).
 
-## State of data collection at registration (as of 22 October 2026)
+## State of data collection at registration (as of 23 October 2026)
 
 | Run | State |
 |---|---|
@@ -20,11 +20,11 @@ The repository at the latest commit on `main` when you register (record its full
 
 | File | SHA-256 |
 |---|---|
-| `prereg/PREREGISTRATION.md` | `d4b2f95c9311961321bb029bdedbb05a86b7d11d6a31d1ac0d70f31e641fa680` |
+| `prereg/PREREGISTRATION.md` | `e9b420ee6d737e330955fdc29b37b8992ff2d676d7d43040dc7ddbd99b731355` |
 | `prereg/PREREGISTRATION-registered-2026-10-19.md` | `72540fb8e5b7349ad1ac1abde1f913807978c03cc8d144aa112d4b1abb8398bb` |
 | `prereg/AMENDMENT-1.md` | `6cc778220419b7eb49053c17bae22134d9427d7cdb599c6ecb78068737674fca` |
 | `prereg/AMENDMENT-2.md` | `0063f732d35f6a6aed33966a98c38baf3cdf071fc71a34b1b19b71d7ed6b82b4` |
-| `src/fplp/analysis/hypotheses.py` | `d5ec7ab7722384c413aae4b39b80402ce866d70ba7b3f4e0387281520304a00b` |
+| `src/fplp/analysis/hypotheses.py` | `44f45fa204cf320c0924d09c3fb633b56fc3ba5b1ef69737f8c4ae1157b35529` |
 | `src/fplp/analysis/robustness.py` | `20db5d81590e693923a2fbaf06f00a8b4fc1ad85338e5767972a6b40c0bce499` |
 | `src/fplp/analysis/multiplicity.py` | `8008fc362d3561074699856977b15bde3147f7f2fd07413436a78d63c5b612e5` |
 | `src/fplp/analysis/reference.py` | `0003524a5a637c4dc6beff154e88db57a24e7e342e428aa5382253c3e0135951` |

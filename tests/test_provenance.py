@@ -2,6 +2,7 @@
 are retried a fixed number of times, and scoring keeps only planned, unique episodes. No network."""
 
 import csv
+import hashlib
 import json
 
 from fplp import cli
@@ -139,3 +140,14 @@ def test_score_warns_when_the_served_model_differs_from_the_snapshot(tmp_path, c
     log.write_text("".join(json.dumps(r) + "\n" for r in recs))
     score(tmp_path, "--config", str(cfg), "--models-file", str(tmp_path / "models.yaml"))
     assert "not the recorded snapshot 'model-2026-09-28'" in capsys.readouterr().out
+
+
+def test_stamp_records_the_commit_and_input_checksums(tmp_path, capsys):
+    data = tmp_path / "scored.csv"
+    data.write_text("a,b\n1,2\n")
+    out = tmp_path / "results" / "x.provenance.json"
+    cli.main(["stamp", str(out), str(data)])
+    rec = json.loads(out.read_text())
+    assert rec["inputs"] == {str(data): hashlib.sha256(b"a,b\n1,2\n").hexdigest()}
+    assert {"git_sha", "git_dirty", "created_at", "python"} <= set(rec)
+    assert f"wrote {out}" in capsys.readouterr().out

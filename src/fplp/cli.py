@@ -23,6 +23,7 @@ COMMANDS = {
     "reference": ("fplp.analysis.reference", "a model's fetch rates beside simple reference agents"),
     "multiplicity": ("fplp.analysis.multiplicity", "one correction across all main contrasts (sensitivity)"),
     "disclosure": ("fplp.analysis.disclosure", "sample replies for labeling; check the disclosure flag"),
+    "stamp": ("fplp.provenance", "record the commit and input checksums beside a generated output"),
     "simulate": ("fplp.analysis.simulate", "simulate scored episodes with known effects"),
     "power": ("fplp.analysis.power", "power of the pilot decision rules by items per cell"),
 }
