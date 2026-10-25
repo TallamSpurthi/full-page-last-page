@@ -87,68 +87,112 @@ def points(df: pd.DataFrame, n_boot: int, seed: int) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# Label offsets tried in order (points): right, left, above, below, then diagonals and farther.
-OFFSETS = [(5, -2), (-5, -2), (0, 6), (0, -9), (5, 6), (-5, 6), (5, -9), (-5, -9),
-           (10, -2), (-10, -2), (0, 12), (0, -15), (12, 10), (-12, 10), (12, -14), (-12, -14),
-           # farther out, with a leader line, for tight clusters
-           (24, 14), (24, -18), (30, 2), (36, 22), (36, -26), (18, 26), (18, -30), (44, 8), (44, -14)]
+# Candidate label offsets (points): near the marker first, then farther out with a leader line.
+OFFSETS = [(dx * r, dy * r) for r in (1, 2, 3.4, 4.8, 6.5)
+           for dx, dy in ((5, -2), (-5, -2), (0, 6), (0, -9), (5, 6), (-5, 6), (5, -9), (-5, -9))]
+OFFSETS += [(dx, dy) for dx in (30, 45, 60) for dy in range(-48, 49, 8)]  # a label column beside a cluster
+LEADER = 9  # points: a label farther than this from its marker gets a leader line
 
 
-def place_labels(ax, pts: pd.DataFrame) -> None:
-    """Greedy label placement: each label takes the first offset that overlaps no placed
-    label, no marker and no other text in the panel, and stays inside the plot area (outside
-    it, labels collide with tick labels and axis titles); failing that, the offset with the
-    least overlap. Labels far from their point get a thin leader line."""
+def _crosses(p1, p2, q1, q2) -> bool:
+    """Whether segments p1-p2 and q1-q2 cross."""
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return side(q1, q2, p1) * side(q1, q2, p2) < 0 and side(p1, p2, q1) * side(p1, p2, q2) < 0
+
+
+def _through(segment, box) -> bool:
+    """Whether a leader segment runs through a box (sampled along its middle)."""
+    (x0, y0), (x1, y1) = segment
+    return any(box[0] <= x0 + t * (x1 - x0) <= box[2] and box[1] <= y0 + t * (y1 - y0) <= box[3]
+               for t in np.linspace(0.15, 0.85, 15))
+
+
+def place_labels(ax, pts: pd.DataFrame, n_orders: int = 40, seed: int = 0) -> None:
+    """Label every point without collisions (presentation only). A candidate position is scored by its
+    overlap with placed labels, other markers and fixed text, by how much of it leaves the plot area
+    (outside it, labels collide with tick labels and axis titles), by leader lines that cross each other
+    or run through a label or marker, and lightly by distance. Labels are placed greedily in several
+    orders (by height, by position, and seeded shuffles) and the order with the lowest total score is
+    drawn. A label far from its marker gets a thin leader line."""
     fig = ax.figure
     renderer = fig.canvas.get_renderer()
-    marker_boxes = []
-    for _, p in pts.iterrows():
-        cx, cy = ax.transData.transform((p["x"], p["y"]))
-        r = 4 * fig.dpi / 72
-        marker_boxes.append((cx - r, cy - r, cx + r, cy + r))
-    placed: list[tuple[float, float, float, float]] = []
-    for t in ax.texts:  # e.g. the "better" note
+    px = fig.dpi / 72
+    centers = [tuple(ax.transData.transform((p["x"], p["y"]))) for _, p in pts.iterrows()]
+    r = 4 * px
+    markers = [(cx - r, cy - r, cx + r, cy + r) for cx, cy in centers]
+    fixed = [(bb.x0, bb.y0, bb.x1, bb.y1) for bb in (t.get_window_extent(renderer) for t in ax.texts)]
+    fb = ax.get_window_extent(renderer)
+    frame = (fb.x0, fb.y0, fb.x1, fb.y1)
+    labels = [LABEL.get(f, f) for f in pts["form"]]
+    sizes = []
+    for text in labels:  # measure each label once
+        t = ax.text(0, 0, text, fontsize=6)
         bb = t.get_window_extent(renderer)
-        placed.append((bb.x0, bb.y0, bb.x1, bb.y1))
-    frame = ax.get_window_extent(renderer)
-    frame = (frame.x0, frame.y0, frame.x1, frame.y1)
+        sizes.append((bb.width, bb.height))
+        t.remove()
 
     def overlap(a, b) -> float:
         w = min(a[2], b[2]) - max(a[0], b[0])
         h = min(a[3], b[3]) - max(a[1], b[1])
         return w * h if w > 0 and h > 0 else 0.0
 
-    def outside(a) -> float:
-        return (a[2] - a[0]) * (a[3] - a[1]) - overlap(a, frame)
+    def candidate(i, dx, dy):
+        (cx, cy), (w, h) = centers[i], sizes[i]
+        x, y = cx + dx * px, cy + dy * px
+        x0 = x if dx > 0 else x - w if dx < 0 else x - w / 2
+        box = (x0 - 1, y - 1, x0 + w + 1, y + h + 1)
+        if abs(dx) <= LEADER and abs(dy) <= LEADER:
+            return box, None
+        return box, ((cx, cy), (min(max(cx, box[0]), box[2]), min(max(cy, box[1]), box[3])))
 
-    for _, p in pts.sort_values("y", ascending=False).iterrows():
-        best = None
-        for dx, dy in OFFSETS:
-            ha = "left" if dx > 0 else "right" if dx < 0 else "center"
-            text = ax.annotate(LABEL.get(p["form"], p["form"]), (p["x"], p["y"]), xytext=(dx, dy),
-                               textcoords="offset points", fontsize=6, color=INK, ha=ha, va="bottom",
-                               zorder=4)
-            bb = text.get_window_extent(renderer)
-            box = (bb.x0 - 1, bb.y0 - 1, bb.x1 + 1, bb.y1 + 1)
-            score = sum(overlap(box, o) for o in placed + marker_boxes) + 2 * outside(box)
-            if best is None or score < best[0]:
-                if best is not None:
-                    best[1].remove()
-                best = (score, text, box, (dx, dy))
-            else:
-                text.remove()
-            if score == 0:
-                break
-        _, text, box, (dx, dy) = best
-        placed.append(box)
-        if abs(dx) > 6 or abs(dy) > 9:
-            # Re-create with a leader line; arrowprops cannot be added to an existing annotation.
-            ha = text.get_horizontalalignment()
-            text.remove()
-            ax.annotate(LABEL.get(p["form"], p["form"]), (p["x"], p["y"]), xytext=(dx, dy),
-                        textcoords="offset points", fontsize=6, color=INK, ha=ha, va="bottom",
-                        zorder=4, arrowprops={"arrowstyle": "-", "color": INK_MUTED,
-                                              "linewidth": 0.4, "shrinkA": 0, "shrinkB": 3})
+    def gap(box, c) -> float:  # distance from a point to a box
+        return float(np.hypot(max(box[0] - c[0], 0, c[0] - box[2]), max(box[1] - c[1], 0, c[1] - box[3])))
+
+    def score(i, box, leader, placed, leaders) -> float:
+        others = [m for j, m in enumerate(markers) if j != i]
+        s = sum(overlap(box, o) for o in placed + others) + 4 * sum(overlap(box, o) for o in fixed)
+        if leader is None and any(gap(box, c) < gap(box, centers[i]) + 2 * px
+                                  for j, c in enumerate(centers) if j != i):
+            s += 250  # a label nearer another point than its own would be read as that point's
+        s += 3 * ((box[2] - box[0]) * (box[3] - box[1]) - overlap(box, frame))
+        s += 300 * sum(_through(seg, box) for seg in leaders)
+        if leader is not None:
+            s += 400 * sum(_crosses(*leader, *seg) for seg in leaders)
+            s += 300 * sum(_through(leader, b) for b in placed + others)
+        return s
+
+    rng = np.random.default_rng(seed)
+    orders = [list(np.argsort(-pts["y"].to_numpy(), kind="stable")), list(np.argsort(pts["x"].to_numpy(), kind="stable"))]
+    orders += [list(rng.permutation(len(labels))) for _ in range(n_orders)]
+    best = None
+    for order in orders:
+        placed, leaders, total, offsets = list(fixed), [], 0.0, {}
+        for i in order:
+            s, off, box, leader = min(((score(i, *candidate(i, dx, dy), placed, leaders) + 0.4 * np.hypot(dx, dy) * px,
+                                        (dx, dy), *candidate(i, dx, dy)) for dx, dy in OFFSETS), key=lambda c: c[0])
+            total += s
+            placed.append(box)
+            if leader is not None:
+                leaders.append(leader)
+            offsets[i] = off
+        if best is None or total < best[0]:
+            best = (total, offsets)
+    for i, (dx, dy) in best[1].items():
+        p = pts.iloc[i]
+        far = abs(dx) > LEADER or abs(dy) > LEADER
+        ax.annotate(labels[i], (p["x"], p["y"]), xytext=(dx, dy), textcoords="offset points", fontsize=6, color=INK,
+                    ha="left" if dx > 0 else "right" if dx < 0 else "center", va="bottom", zorder=4,
+                    arrowprops={"arrowstyle": "-", "color": INK_MUTED, "linewidth": 0.4, "shrinkA": 0, "shrinkB": 3}
+                    if far else None)
+
+
+def ceiling_note(ax, pts: pd.DataFrame) -> None:
+    """When every point in a panel sits at 100% on the y axis, say so in the panel: the points then lie
+    on the top edge and only their x positions differ."""
+    if len(pts) and np.allclose(pts["y"].to_numpy(dtype=float), 1.0):
+        ax.text(0.5, 0.45, "Every point is at 100%\non the y axis", transform=ax.transAxes, fontsize=6,
+                color=INK_MUTED, ha="center", va="center", style="italic")
 
 
 def _upper(values: pd.Series) -> float:
@@ -229,6 +273,7 @@ def main(argv: list[str] | None = None) -> None:
         ymax = _upper(pd.concat([p["y_hi"] for p in all_pts]))
         for ax, model, pts in zip(axes.flat, models, all_pts, strict=False):
             draw(ax, pts, title=MODEL_NAMES.get(model, model), xmax=xmax, ymax=ymax)
+            ceiling_note(ax, pts)
             panels.append((ax, pts))
         for ax in axes.flat[len(models):]:
             ax.set_visible(False)
@@ -236,6 +281,7 @@ def main(argv: list[str] | None = None) -> None:
         fig, ax = plt.subplots(figsize=(args.width, args.width))
         pts = points(df, args.n_boot, args.seed)
         draw(ax, pts, xmax=_upper(pts["x_hi"]), ymax=_upper(pts["y_hi"]))
+        ceiling_note(ax, pts)
         panels.append((ax, pts))
 
     fig.supxlabel(_masks(df[df["arm"] == "core"])[2], fontsize=7, color=INK)
