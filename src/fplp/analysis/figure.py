@@ -7,10 +7,10 @@ follows the signal: it fetches when the signal says more exist and stops when it
 last. A point to the right is not necessarily worse: one extra call to check a full last page can be
 a sensible precaution, so the x axis is a cost, not an error rate (amendment 1).
 
-Identity is carried by direct labels on every point. Color and marker shape encode only the
-signal family (structured field, natural language, combined, no signal), so the figure stays
-readable in grayscale print. Palette: reference slots 1-3 plus neutral gray; the first three
-slots validate all-pairs (dataviz validate_palette.js). Text is at least 7 pt at the printed width;
+Identity is carried by direct labels on every point. Every explicit form shares one marker (a blue
+circle) and no signal has its own (a gray diamond), so the figure stays readable in grayscale print.
+A light dashed diagonal marks y = x, where an agent ignores the signal's value: a form's height above
+it is fetching when more rows exist minus fetching past a real last page. Text is at least 7 pt at the printed width;
 the axes run a little past 0 and 100% so no marker is cut by the frame, and `text_collisions`
 refuses to save a figure whose labels overlap or whose leader lines cross.
 
@@ -38,18 +38,16 @@ INK_MUTED = "#52514e"
 GRID = "#e4e3df"
 SURFACE = "#fcfcfb"
 
-FAMILY = {
-    "has_more": "structured", "next_cursor": "structured", "total_count": "structured",
-    "total_matches": "structured", "link_header": "structured", "page_info": "structured",
-    "nl_note": "natural language", "nl_note_json": "natural language",
-    "placeholder_row": "natural language", "cursor_plus_note": "combined", "none": "no signal",
-}
 STYLE = {  # color, marker
-    "structured": ("#2a78d6", "o"),
-    "natural language": ("#eb6834", "s"),
-    "combined": ("#1baf7a", "^"),
+    "explicit signal": ("#2a78d6", "o"),
     "no signal": (INK_MUTED, "D"),
 }
+DIAGONAL = "#b9b7b0"  # the y = x reference line, lighter than the data
+GROUND = {"boxstyle": "square,pad=0.05", "facecolor": SURFACE, "edgecolor": "none"}  # lines pass behind a label
+
+
+def kind(form: str) -> str:
+    return "no signal" if form == "none" else "explicit signal"
 FONT = 7  # points at the printed width: the smallest text in any figure
 LABEL = {
     "has_more": "has_more", "next_cursor": "next_cursor", "total_count": "total_count",
@@ -72,7 +70,7 @@ def _masks(d: pd.DataFrame) -> tuple[pd.Series, pd.Series, str]:
     y = (d["task_need"] == "needs_all") & (extent == "more_full")
     last_full = (d["task_need"] == "needs_all") & (extent == "last_full")
     if last_full.any():
-        return y, last_full, "Fetched past a full page that was the last one"
+        return y, last_full, "Extra fetches past a real last page (%)"
     return y, (d["task_need"] == "page1_sufficient") & (extent == "more_full"), "Fetched more when page 1 sufficed"
 
 
@@ -105,6 +103,24 @@ def _crosses(p1, p2, q1, q2) -> bool:
     return side(q1, q2, p1) * side(q1, q2, p2) < 0 and side(p1, p2, q1) * side(p1, p2, q2) < 0
 
 
+def _diagonal(ax):
+    """The y = x line of a panel in display units, or None."""
+    for line in ax.lines:
+        if line.get_color() == DIAGONAL:
+            (x0, y0), (x1, y1) = ax.transData.transform(line.get_xydata()[[0, -1]])
+            return (x0, y0), (x1, y1)
+    return None
+
+
+def _cut(box, segment) -> bool:
+    """Whether a line segment passes through a box anywhere along its length."""
+    if segment is None:
+        return False
+    (x0, y0), (x1, y1) = segment
+    return any(box[0] <= x0 + t * (x1 - x0) <= box[2] and box[1] <= y0 + t * (y1 - y0) <= box[3]
+               for t in np.linspace(0, 1, 120))
+
+
 def _through(segment, box) -> bool:
     """Whether a leader segment runs through a box (sampled along its middle)."""
     (x0, y0), (x1, y1) = segment
@@ -129,6 +145,7 @@ def place_labels(ax, pts: pd.DataFrame, marks: pd.DataFrame | None = None, budge
     markers = [(cx - r, cy - r, cx + r, cy + r) for cx, cy in every]  # every marker, also those sharing a label
     fixed = [(bb.x0, bb.y0, bb.x1, bb.y1) for bb in (t.get_window_extent(renderer) for t in ax.texts)]
     fb = ax.get_window_extent(renderer)
+    diag = _diagonal(ax)
     labels = _labels(pts)
     sizes = []
     for text in labels:  # measure each label once
@@ -166,6 +183,8 @@ def place_labels(ax, pts: pd.DataFrame, marks: pd.DataFrame | None = None, budge
                 continue
             if leader is None and any(gap(box, c) < gap(box, centers[i]) + 2 * px for j, c in enumerate(centers) if j != i):
                 continue
+            if _cut(box, diag):  # the y = x line may not run through a label
+                continue
             if leader is not None and any(_through(leader, m) for m in markers if gap(m, centers[i]) > r):
                 continue
             ok.append((np.hypot(dx, dy) + (15 if leader is not None else 0), box, leader, (dx, dy)))
@@ -201,7 +220,7 @@ def place_labels(ax, pts: pd.DataFrame, marks: pd.DataFrame | None = None, budge
     for i, (_, leader, (dx, dy)) in best[1].items():
         p = pts.iloc[i]
         ax.annotate(labels[i], (p["x"], p["y"]), xytext=(dx, dy), textcoords="offset points", fontsize=FONT, color=INK,
-                    ha="left" if dx > 0 else "right" if dx < 0 else "center", va="bottom", zorder=4,
+                    ha="left" if dx > 0 else "right" if dx < 0 else "center", va="bottom", zorder=4, bbox=GROUND,
                     arrowprops={"arrowstyle": "-", "color": INK_MUTED, "linewidth": 0.4, "shrinkA": 0, "shrinkB": 3}
                     if leader is not None else None)
 
@@ -217,10 +236,10 @@ def label_points(ax, pts: pd.DataFrame) -> None:
     with one label; a shared label too wide for the panel lists the forms on separate lines."""
     place = ceiling_labels if at_ceiling(pts) else place_labels
     groups = pts.assign(label=_labels(pts)).reset_index(drop=True)
-    budget = None
+    budget = 600000
     while True:
         try:
-            place(ax, groups, marks=pts, **({} if budget is None else {"budget": budget}))
+            place(ax, groups, marks=pts, budget=budget)
             return
         except RuntimeError:
             if len(groups) == 1:
@@ -254,7 +273,7 @@ def ceiling_note(ax, pts: pd.DataFrame) -> None:
     """When every point in a panel sits at 100% on the y axis, say so in the panel: the points then lie
     on one line and only their x positions differ."""
     if at_ceiling(pts):
-        ax.text(0.5, 0.3, "Every point is at 100%\non the y axis", transform=ax.transAxes, fontsize=FONT,
+        ax.text(0.73, 0.22, "Every point is at 100%\non the y axis", transform=ax.transAxes, fontsize=FONT,
                 color=INK_MUTED, ha="center", va="center", style="italic")
 
 
@@ -287,7 +306,13 @@ def ceiling_labels(ax, pts: pd.DataFrame, marks: pd.DataFrame | None = None, bud
         top = cy - 9 * px - tier * step
         return (mid - w / 2, top - h, mid + w / 2, top), ((cx[i], cy - 3 * px), (mid, top))
 
-    def fits(box, leader, placed) -> bool:
+    fixed = [tuple(t.get_window_extent(renderer).extents) for t in ax.texts]
+
+    def fits(box, leader, placed) -> bool:  # the y = x line may pass behind a label (it has a panel-colour ground)
+        if any(box[0] < f[2] and f[0] < box[2] and box[1] < f[3] and f[1] < box[3] for f in fixed):
+            return False
+        if any(_through(leader, f) for f in fixed):
+            return False
         for b, seg in placed:
             if box[0] < b[2] + 2 * px and b[0] < box[2] + 2 * px and box[1] < b[3] and b[1] < box[3]:
                 return False
@@ -322,7 +347,7 @@ def ceiling_labels(ax, pts: pd.DataFrame, marks: pd.DataFrame | None = None, bud
         (x0, y0), (x1, y1) = inv.transform(start), inv.transform(end)
         ax.plot([x0, x1], [y0, y1], color=INK_MUTED, linewidth=0.4, zorder=1)
         lx, ly = inv.transform(((box[0] + box[2]) / 2, box[3]))
-        ax.text(lx, ly, labels[i], fontsize=FONT, color=INK, ha="center", va="top", zorder=4)
+        ax.text(lx, ly, labels[i], fontsize=FONT, color=INK, ha="center", va="top", zorder=4, bbox=GROUND)
 
 
 NUMBER = re.compile(r"^[+\-\u2212]?[\d.,]+%?$")
@@ -412,8 +437,7 @@ def _upper(values: pd.Series) -> float:
 def draw(ax, pts: pd.DataFrame, title: str | None = None, xmax: float = 1.0, ymax: float = 1.0) -> None:
     ax.set_facecolor(SURFACE)
     for _, p in pts.iterrows():
-        family = FAMILY.get(p["form"], "structured")
-        color, marker = STYLE[family]
+        color, marker = STYLE[kind(p["form"])]
         ax.errorbar(
             p["x"], p["y"],
             xerr=[[p["x"] - p["x_lo"]], [p["x_hi"] - p["x"]]],
@@ -422,6 +446,8 @@ def draw(ax, pts: pd.DataFrame, title: str | None = None, xmax: float = 1.0, yma
         )
         ax.scatter(p["x"], p["y"], s=22, marker=marker, color=color,
                    edgecolors=SURFACE, linewidths=0.8, zorder=3)  # surface ring on overlaps
+    top = min(xmax, ymax)
+    ax.plot([0, top], [0, top], color=DIAGONAL, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1)
     ax.set_xlim(-0.04 * xmax, 1.04 * xmax)  # a margin past 0 and the top, so no marker is cut by the frame
     ax.set_ylim(-0.04 * ymax, 1.07 * ymax)
     ax.set_xticks(xt := np.arange(0, xmax + 1e-9, 0.25), [f"{t:.0%}" for t in xt])
@@ -440,6 +466,32 @@ def draw(ax, pts: pd.DataFrame, title: str | None = None, xmax: float = 1.0, yma
         ax.set_title(title, fontsize=7.5, color=INK, loc="left")
 
 
+def diagonal_label(fig, axes, text: str = "ignores the signal's value") -> None:
+    """Name the y = x line where it starts: the words begin just right of the line, at the first height
+    (the same in every panel if possible) where they touch no marker or other text."""
+    before = len(text_collisions(fig))
+
+    def put(ax, t):
+        return ax.annotate(text, (t, t), xytext=(4, 0), textcoords="offset points", ha="left", va="center",
+                           fontsize=FONT, color=INK_MUTED, zorder=1)
+
+    spots = (0.1, 0.16, 0.06, 0.22, 0.28)
+    for t in spots:
+        marks = [put(ax, t) for ax in axes]
+        if len(text_collisions(fig)) == before:
+            return
+        for m in marks:
+            m.remove()
+    for ax in axes:  # no common place: each panel its own
+        for t in spots:
+            m = put(ax, t)
+            if len(text_collisions(fig)) == before:
+                break
+            m.remove()
+        else:
+            raise RuntimeError("no clear place for the diagonal's label")
+
+
 def better_corner(fig, axes) -> None:
     """Mark the top-left corner "better" in every panel if the word touches no marker or label in any of
     them; otherwise leave it out of all (the caption says which corner is better)."""
@@ -455,7 +507,7 @@ def legend(fig, present: set[str], ncol: int | None = None) -> None:
     handles = [
         plt.Line2D([], [], linestyle="none", marker=STYLE[f][1], color=STYLE[f][0],
                    markeredgecolor=SURFACE, markersize=5, label=f)
-        for f in ("structured", "natural language", "combined", "no signal") if f in present
+        for f in ("explicit signal", "no signal") if f in present
     ]
     fig.legend(handles=handles, loc="upper center", ncol=ncol or len(handles), frameon=False,
                fontsize=FONT, handletextpad=0.3, columnspacing=1.0, bbox_to_anchor=(0.5, 1.0))
@@ -476,7 +528,7 @@ def main(argv: list[str] | None = None) -> None:
 
     plt.rcParams.update({"font.family": "sans-serif", "font.size": 7, "pdf.fonttype": 42})
     df = pd.read_csv(args.scored_csv)
-    present = {FAMILY.get(f, "structured") for f in df["signal_form"].unique()}
+    present = {kind(f) for f in df["signal_form"].unique()}
 
     panels: list[tuple] = []
     if args.facet_models:
@@ -505,11 +557,12 @@ def main(argv: list[str] | None = None) -> None:
         panels.append((ax, pts))
 
     fig.supxlabel(_masks(df[df["arm"] == "core"])[2], fontsize=7, color=INK)
-    fig.supylabel("Fetched more when the task needed all pages", fontsize=7, color=INK)
+    fig.supylabel("Continued when more rows existed (%)", fontsize=7, color=INK)
     narrow = fig.get_figwidth() < 4.0  # one panel: at 7 pt the legend wraps to two rows
     legend(fig, present, ncol=2 if narrow else None)
     fig.patch.set_facecolor(SURFACE)
     fig.tight_layout(rect=(0, 0, 1, 0.88 if narrow else 0.94))
+    diagonal_label(fig, [ax for ax, _ in panels])
     for ax, pts in panels:
         label_points(ax, pts)
     better_corner(fig, [ax for ax, _ in panels])
