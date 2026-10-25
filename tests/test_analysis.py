@@ -149,3 +149,27 @@ def test_labeling_sample_never_draws_retests(tmp_path):
             for i in range(40)]
     sample = draw(pd.DataFrame(rows), n_incomplete=30, n_complete=0, pairs_warranted=0, pairs_false=0, seed=0)
     assert not (sample["arm"] == "retest").any() and len(sample) == 20
+
+
+def test_label_checks_find_overlaps_and_place_crowded_labels():
+    """`text_collisions` reports overlapping text; labels for points that all sit at 100%, some nearly on
+    top of each other, are placed with none overlapping and no leader crossing another."""
+    import matplotlib.pyplot as plt
+
+    fig, ax = plt.subplots(figsize=(2.3, 2.3))
+    ax.text(0.5, 0.5, "first label")
+    ax.text(0.52, 0.5, "second label")
+    assert any("overlaps" in c for c in figure.text_collisions(fig))
+    plt.close(fig)
+
+    pts = pd.DataFrame({"form": ["cursor_plus_note", "has_more", "nl_note_json", "total_count", "next_cursor", "none"],
+                        "x": [0.23, 0.25, 0.46, 0.63, 0.93, 1.0], "x_lo": 0.0, "x_hi": 1.0,
+                        "y": 1.0, "y_lo": 1.0, "y_hi": 1.0})
+    fig, ax = plt.subplots(figsize=(2.3, 2.3))
+    figure.draw(ax, pts)
+    fig.tight_layout()
+    assert figure.at_ceiling(pts)
+    figure.label_points(ax, pts)
+    assert figure.text_collisions(fig) == []
+    assert sum(t.get_text().count(",") + t.get_text().count("\n") + 1 for t in ax.texts) == len(pts)  # every form named
+    plt.close(fig)
