@@ -450,8 +450,8 @@ def draw(ax, pts: pd.DataFrame, title: str | None = None, xmax: float = 1.0, yma
     ax.plot([0, top], [0, top], color=DIAGONAL, linewidth=0.7, linestyle=(0, (3, 2)), zorder=1)
     ax.set_xlim(-0.04 * xmax, 1.04 * xmax)  # a margin past 0 and the top, so no marker is cut by the frame
     ax.set_ylim(-0.04 * ymax, 1.07 * ymax)
-    ax.set_xticks(xt := np.arange(0, xmax + 1e-9, 0.25), [f"{t:.0%}" for t in xt])
-    ax.set_yticks(yt := np.arange(0, ymax + 1e-9, 0.25), [f"{t:.0%}" for t in yt])
+    ax.set_xticks(xt := np.arange(0, xmax + 1e-9, 0.25), [f"{100 * t:.0f}" for t in xt])  # the axis titles say (%)
+    ax.set_yticks(yt := np.arange(0, ymax + 1e-9, 0.25), [f"{100 * t:.0f}" for t in yt])
     ax.grid(color=GRID, linewidth=0.5)
     ax.set_axisbelow(True)
     for side in ("top", "right"):
