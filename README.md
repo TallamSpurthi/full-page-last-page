@@ -1,121 +1,103 @@
-# Full Page ≠ Last Page
+# Full Page ≠ Last Page: review artifact
 
-Which completeness signals in Web API responses do LLM agents act on? A controlled study that holds the returned rows fixed and varies only how a paginated API signals that more results exist, crossed with whether the first page is full and whether more rows actually exist.
+Artifact for the paper "A Full Page Is Not the Last Page: Which Completeness Signals Do LLM Agents Act On?", submitted to ICAART 2027 and anonymized for its double-blind review. Everything the paper says is released or "in the artifact" is here: the environment and analysis code, prompts and tool descriptions (in the code), model configurations, every episode log, the scored data, the pre-registration with its amendments and dated changelog, the hand labels, the code survey's repositories and commits, the literature search's queries, and rendered examples of every signal form. Git history is not included.
 
-Target: WWW 2027 (research track, paper due 25 Oct 2026; short-paper fallback 9/16 Nov 2026).
+## The environment
 
-## Status
+The environment is a mock retail-operations Web API and the harness that runs a model against it, all in `code/src/fplp/`:
 
-As of 23 Oct 2026:
+- **The API** (`env/`): three paginated list tools, `list_orders`, `search_products` and `list_tickets`, and one lookup tool, `get_ticket`, served over native function calling. The page limit is 20, and every list tool accepts a cursor or a page number.
+- **The signal forms** (`signals/`): how page 1 says whether more rows exist, such as `has_more`, a cursor, a total, a note or no signal (paper Table 3; `examples/rendered_forms.md` shows each one as the model saw it).
+- **The tasks** (`tasks/`): the eight task types with their seeded rows and gold answers (paper Table 4).
+- **The harness** (`episode.py`, `agents/`, `run.py`): the system prompts, the model clients and the episode loop, capped at 12 tool calls.
 
-- The design, hypotheses and analysis are fixed in [prereg/PREREGISTRATION.md](prereg/PREREGISTRATION.md) (registered 19 Oct), amended before the pilot by [prereg/AMENDMENT-1.md](prereg/AMENDMENT-1.md) and, with exploratory checks only, by [prereg/AMENDMENT-2.md](prereg/AMENDMENT-2.md). See [prereg/README.md](prereg/README.md).
-- Protocol checks (19 Oct, 768 episodes, not results): [data/protocol-checks/](data/protocol-checks/).
-- Pilot (20 Oct, 1,200 episodes): the pre-registered decision was GO ([results/tables/pilot_go_no_go.csv](results/tables/pilot_go_no_go.csv)).
-- Main study and secondary run on gpt-oss-120b (21 Oct): complete; results examined in an interim look, recorded in the changelog.
-- Main study on mistral-medium-3-5 and claude-sonnet-5-5, nemotron-3-super's exploratory run, and amendment 2's checks: not yet run. They wait for the coauthors' approval of the spending, and run on the analysis frozen at commit `1b7f776` (fingerprints in [prereg/OSF-REGISTRATION.md](prereg/OSF-REGISTRATION.md); no OSF registration, see the changelog).
+Runs and models are configured in `code/configs/`. Scripted agents run without API keys (`cd code && make setup && make run RUN=smoke`); real models need keys (`code/.env.example`).
 
-Episode logs and scored data are kept out of the repository (they are released with the paper); the code reproduces every number from them.
+## The episode logs
 
-## Quickstart
+An episode is one model answering one question under one condition. Each log line records the condition (signal form, extent, task, item and arm), the question, every tool call with the exact text the model saw, every model turn (with reasoning where the provider returns it), the final answer, the gold answer, token counts and the code version. The full schema is in `code/data/README.md`. To read episodes as transcripts:
 
-```sh
-make setup                      # uv sync with dev and provider extras
-cp .env.example .env            # add API keys; `fplp run` reads .env
-make check                      # lint + tests
-make run RUN=smoke              # scripted models, no API calls
-make analyze RUN=smoke          # score, rates, go/no-go, figure
+```
+cd code && uv sync && gunzip -k ../data/raw/main/gpt-oss-120b.jsonl.gz
+uv run fplp show ../data/raw/main/gpt-oss-120b.jsonl --n 3
+uv run fplp show ../data/raw/main/gpt-oss-120b.jsonl --form none --need needs_all --incomplete --n 3
 ```
 
-## Spending guard
+| Run (`data/raw/<run>/`) | What it is | Models | Episodes |
+|---|---|---|---|
+| `main` | The confirmatory study (paper Sections 5 and 6) | gpt-oss-120b, Mistral Medium 3.5, Claude Sonnet 5.5 | 5,280 each: 4,800 plus 480 retests |
+| `secondary` | Secondary conditions: wording, a hidden limit, placement, the secondary forms, a false "more" (Section 4) | gpt-oss-120b | 3,100 |
+| `exploratory` | An exploratory fourth model that decides nothing (Section 6.2) | Nemotron 3 Super | 5,274 of 5,280; the other 6 failed all three attempts on a provider rate limit |
+| `robustness` | Amendment 2's checks C1 and C2 (Sections 6.8 and 8) | gpt-oss-120b | 1,600 |
+| `pilot` | The pilot that decided whether the main study would run (Section 5) | gpt-oss-120b, Claude Sonnet 5.5 | 600 each |
+| `reference` | The main study's design run with three scripted policies (follow the signal, count rows, signal else count) for comparison with the models' fetch rates (Amendment 2; no API calls) | scripted | 5,280 each |
+| `capcheck`, `nemotron-check` | Live checks before the pilot and before Nemotron's run (a final answer at the tool-call cap; dropped calls, empty replies, refusals); not study data | as named in the files | 3 per model; 30 |
+| `code/data/protocol-checks/` | Protocol checks before registration (Section 5) | gpt-oss-120b, Mistral Medium 3.5, Claude Sonnet 5.5 | 768 |
 
-Runs that call paid models are guarded in code (`src/fplp/budget.py`):
-
-- `fplp run ... --dry-run` prints the episode plan and a cost estimate per model (from earlier logs, or a deliberately high default). It sends nothing.
-- A paid run refuses to start without a hard cap, `--max-cost <USD>`, and an explicit confirmation: typing `yes` in a terminal, or `--yes` when run non-interactively. Use `--yes` only after the person paying has approved the run and its cap.
-- During the run, no episode starts if it could push spend past the cap; a failed episode is charged for the turns that completed. Every paid run is appended to `data/spend-ledger.jsonl` (local, gitignored), even if it stops early.
-- If, after 20 episodes, a model's episodes cost more than 1.5 times the estimate on average, its run stops; rerunning shows a new estimate based on the run's own episodes, for approval.
-- A missing API key stops the run before anything is sent. An account error (bad key, no credit, unknown model or host) stops a model's run at once without using up episodes' attempts, and so do ten failures in a row. Ctrl-C starts nothing new and keeps the results of episodes already running.
-
-A first real-model check, once a model is defined in `configs/models.yaml`:
-
-```sh
-uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5 --dry-run   # estimate first
-uv run fplp run configs/runs/pilot.yaml --model <name> --max-episodes 5 --max-cost 1   # then confirm
-uv run fplp show data/raw/pilot/<name>.jsonl --n 3
-uv run fplp cost data/raw/pilot --project configs/runs/main.yaml   # budget from real token counts
-```
-
-The pilot runs one model at a time, cheapest first, so a harness problem shows before Claude money is spent (each paid step only after approval; caps are examples):
-
-```sh
-uv run fplp run configs/runs/pilot.yaml --model gpt-oss-120b --max-cost 2          # all 600, about $0.26
-uv run fplp run configs/runs/pilot.yaml --model claude-sonnet-5-5 --max-episodes 10 --max-cost 2   # check
-uv run fplp run configs/runs/pilot.yaml --model claude-sonnet-5-5 --max-cost 20    # the rest (resumes)
-uv run fplp go-no-go data/processed/pilot.csv                                       # after make score RUN=pilot
-```
-
-The main study runs the same way, one model at a time, with a health check (`fplp health`: failures, empty replies, refusals, missing answer lines, wrong host or model, tool errors, per cell; no outcome rates) before each more expensive step. `make run` keeps a Mac awake with `caffeinate`; keep a laptop plugged in with the lid open. Each paid step only after approval; caps are examples:
-
-```sh
-make run RUN=main MODEL=gpt-oss-120b MAX_COST=5 YES=1          # every cell's first live run, about $1.81
-make run RUN=secondary MAX_COST=3 YES=1                        # descriptive arms, gpt-oss-120b, about $1.06
-make health RUN=main MODEL=gpt-oss-120b                        # clean in every cell before going on
-make run RUN=main MODEL=mistral-medium-3-5 MAX_EPISODES=10 MAX_COST=2 YES=1
-make run RUN=main MODEL=mistral-medium-3-5 MAX_COST=90 YES=1   # about 15 hours at 18 requests/minute
-make run RUN=main MODEL=claude-sonnet-5-5 MAX_COST=100 YES=1
-make run RUN=exploratory MAX_COST=10 YES=1                     # Nemotron, reported separately
-make run RUN=robustness MAX_COST=2 YES=1                       # amendment 2's exploratory checks, about $0.53
-make health RUN=main                                           # then make analyze RUN=main, make paper
-```
-
-`fplp --help` lists every command; `make help` lists every target.
-
-## Pipeline
-
-1. **Configure.** Models live in `configs/models.yaml`; each experiment is a run config in `configs/runs/` (factor levels, items per cell, arms). Configs are validated strictly: unknown keys and misspelled levels are errors.
-2. **Run.** `fplp run` expands the config into conditions, runs every episode for each model, and appends one JSON line per episode to `data/raw/<run>/<model>.jsonl`. Reruns skip finished episodes; failures are logged and retried, up to three attempts in all.
-3. **Score.** `fplp score --config <run config>` writes one row per planned episode to `data/processed/<run>.csv`, drops duplicates and episodes from other settings, and reports missing episodes and mixed code versions ([data/README.md](data/README.md) documents both formats).
-4. **Analyze.** `fplp hypotheses`, `go-no-go`, `rates`, `model`, `figure` write to `results/` ([docs/analysis.md](docs/analysis.md)).
-5. **Write.** The manuscript is kept outside this repository, in `../Manuscript/` next to it; every number it reports comes from `results/`.
+`*.errors.jsonl.gz` files hold failed attempts. Scored episodes, one row per episode, are in `data/processed/`.
 
 ## Layout
 
+| Folder | Contents |
+|---|---|
+| `code/` | The repository as of the last registration changelog entry (no history): the mock API and harness (`src/fplp/`), prompts and tool descriptions (`src/fplp/`), run and model configurations (`configs/`), the analysis (`src/fplp/analysis/`), tests, the protocol-check logs (`data/protocol-checks/`), and the pre-registration, Amendments 1 and 2 and the changelog (`prereg/`). |
+| `data/raw/<run>/<model>.jsonl.gz` | Every episode, one JSON object per line (see "The episode logs" above). |
+| `data/processed/` | Scored episodes (`fplp score`), one row per episode; `main_fixed` is the second scoring, which is not registered. |
+| `results/frozen-analysis-2026-10-25/` | The registered analysis, run with the code frozen before the remaining runs: hypotheses, sensitivity analyses, multiplicity, retests, secondary, exploratory, robustness and reference-agent tables, with logs. H5 there uses the rule-based flag, which later failed validation. |
+| `results/h5-on-hand-labels/` | The registered check of the flag and H5 on the hand labels (the decisive H5 results), with logs. |
+| `results/paper-tables/`, `results/paper-figure/` | The LaTeX rows and Figure 1 generated from the results (`fplp tables`, `fplp figure`). |
+| `results/correctness-audit/`, `results/disclosure-validation/` | The correctness audit's weighted error rates; the disclosure supplement's descriptive precision and recall. |
+| `labels/disclosure/` | The labeling worksheets and instructions as the two labelers received them, the key from worksheet ids to episodes, the registered draw, the returned labels (`labeler_A_labels.csv`, `labeler_B_labels.csv`) and their conversion. |
+| `labels/correctness-audit/` | The audit samples, worksheets (unblinded and blinded), keys and verdicts. |
+| `review-scripts/` | Scripts used beside the registered pipeline: the second scoring and edge-case counts (as patches on the commit the runs used, `545b72b`), the audit and disclosure tools, the scripts behind the paper's descriptive numbers and appendix tables, and the run wrapper. |
+| `survey/` | The deployed MCP servers and intermediaries read for the survey (the paper's Appendix): repository and commit (`repos-manifest.tsv`), the reading notes, and the per-tool tally with its counting rule behind the paper's "21 of 61 intermediary tools", plus how the 42 server tools are counted (`intermediary-tally.md`). |
+| `litsearch/` | The literature search of 24 October 2026: exact arXiv and web queries and counts (`SEARCH-LOG.md`) and the raw arXiv API results. |
+| `examples/rendered_forms.md` | Page 1 of every signal form as the model saw it, taken from the logs. |
+
+## Where the paper's claims are
+
+| In the paper | In this artifact |
+|---|---|
+| Released environment, prompts and episode logs (abstract, Data Sharing) | `code/src/fplp/` (system prompts in `episode.py`, tool descriptions in `env/tools.py`); every episode in `data/raw/` |
+| Audit: 12 of 42 server tools and 21 of 61 intermediary tools with no signal or a silent cap; generators drop headers (Introduction, Appendix) | `survey/`: commits in `repos-manifest.tsv`, line-linked evidence in the two notes files, counts in `intermediary-tally.md` (generators are entries 10 to 15 of the intermediary notes) |
+| Protocol checks, 768 episodes (Section 5) | `code/data/protocol-checks/` |
+| Pre-registration, Amendments 1 and 2, dated changelog (Section 5) | `code/prereg/` |
+| Main study, 5,280 episodes per model, and Tables 6 to 8 (Section 6) | `data/raw/main/`, `results/frozen-analysis-2026-10-25/`, `results/h5-on-hand-labels/`, `results/paper-tables/` |
+| Correctness audit, 120 replies (Section 4) | `labels/correctness-audit/`, `results/correctness-audit/` |
+| Disclosure labels, 274 replies (Sections 4 and 6.3) | `labels/disclosure/`, `results/disclosure-validation/` |
+| Per-task estimates for false end signals (Section 6.2) | `results/frozen-analysis-2026-10-25/tables/posthoc_h4_incomplete_by_task.csv` |
+| Stated completeness, 141 trigger-cell and 894 false-end answers (Section 6.3) and the other descriptive numbers | `results/paper-numbers-logs/paper_numbers.txt` |
+| Nemotron 3 Super, C1 and C2 (Sections 6.2, 6.8, 8) | `results/frozen-analysis-2026-10-25/tables/exploratory_hypotheses.csv` and `robustness.csv` |
+| Full prompts and scoring rules (Appendix) | `code/src/fplp/episode.py`, `code/src/fplp/metrics.py` |
+| Literature-search queries (Related Work) | `litsearch/SEARCH-LOG.md` and the raw arXiv results |
+| Page 1 of each signal form (Table 3) | `examples/rendered_forms.md` |
+
+## Code versions
+
+- The runs used commit `545b72b` (gpt-oss-120b's main and secondary runs used `467437b`; the changelog of 23 October records that both render identical stimuli). Each episode records its commit.
+- The analysis was frozen at commit `1b7f776` before the remaining runs. `code/` is a later snapshot. Its only change under `src/` is `src/fplp/analysis/figure.py` (label placement in Figure 1; presentation only, changelog of 25 October); it adds `scripts/disclosure_worksheet.py`, `scripts/disclosure_labels.py`, their tests and changelog entries.
+- `review-scripts/scripts/review_analyses.used-version.py` is the version of `scripts/review_analyses.py` the review analyses ran with.
+- `code/README.md` differs from the snapshot in one planning line, removed for review, and a note that its Status section dates from 23 October.
+- The registration (19 October) names the venue first planned for the paper (line 131 of `code/prereg/PREREGISTRATION.md`). The paper is under review at ICAART 2027. The registered text is unchanged, so it still matches its SHA-256 fingerprint in `code/prereg/OSF-REGISTRATION.md`.
+- The dated commits behind the registration (the paper's Section 5) are in the authors' repository, which stays private during review; the changelog at the end of `code/prereg/PREREGISTRATION.md` records each change with its date.
+
+## Reproducing
+
+Requirements: Python 3.11 or later (3.12 pinned in `code/.python-version`) and [uv](https://docs.astral.sh/uv/); dependencies are locked in `code/uv.lock`. To check the download first, run `shasum -a 256 -c SHA256SUMS` in this folder.
+
 ```
-configs/
-  models.yaml           model registry (provider, model ID, sampling settings)
-  runs/                 smoke, pilot, main, secondary experiment configs
-src/fplp/
-  cli.py                the `fplp` command
-  config.py             run-config and model-registry validation
-  conditions.py         factors and the expansion of a config into conditions
-  signals/              signal forms, extents, and their renderers
-  env/                  mock API: tool schemas, row generators, pagination server
-  tasks/                task builders and gold answers
-  agents/               model clients: Anthropic, OpenAI-compatible (vLLM), scripted
-  episode.py            one episode: a capped tool loop against the mock API
-  run.py                `fplp run`
-  metrics.py            episode metrics; `fplp score`
-  show.py               `fplp show`: transcripts for qualitative review
-  cost.py               `fplp cost`: token use, cost, and projections for a planned run
-  budget.py             spending guard: estimates, hard cap, confirmation, ledger
-  provenance.py         code and environment versions stored with every episode
-  analysis/             hypotheses, go/no-go, rates, regression, figure, disclosure, simulation, power
-tests/                  unit and end-to-end tests (scripted models, simulated data)
-data/                   episode logs and scored tables (generated, gitignored); protocol-check logs
-results/                tables and figures cited by the paper
-docs/                   signal taxonomy, analysis notes, power analysis, related-work tracker
-prereg/                 pre-registration (committed before the pilot)
+cd code && uv sync
+gunzip -k ../data/raw/main/*.jsonl.gz && mkdir -p data/raw/main && mv ../data/raw/main/*.jsonl data/raw/main/
+uv run fplp score data/raw/main --config configs/runs/main.yaml --out data/processed/main.csv
+uv run fplp hypotheses data/processed/main.csv --config configs/runs/main.yaml \
+    --disclosure-labels ../labels/disclosure/converted/disclosure_labels.csv --out results/tables/main_hypotheses.csv
+uv run fplp tables results/tables/main_hypotheses.csv data/processed/main.csv --config configs/runs/main.yaml
 ```
 
-## Reproducibility
+The rescored `main.csv` is identical to `data/processed/main.csv.gz`, and the generated table rows match `results/paper-tables/`. To run the tests, install the provider SDKs as well: `make setup && uv run pytest`.
 
-- Rows, task items and cursors are derived from fixed seeds; the same config and seed produce the same episodes.
-- Every episode record stores the git commit (and whether the working tree had uncommitted changes), the SDK and Python versions, the model's registry entry, the full condition, every tool output the model saw, and the full turn log, including the model and host that served each turn.
-- Episode ids hash the model's behavior-relevant settings, so changing a setting starts a fresh set of episodes instead of mixing settings on resume.
-- `uv.lock` pins dependencies (CI fails if it is out of date) and `.python-version` pins the interpreter. A model sampled at its default temperature (where temperature 0 is not accepted) runs once per item, for cost; the paper reports this as a limitation, and `replicates` in a run config adds repeats if the budget allows.
+New episodes need API keys (`code/.env.example`); replaying the logs does not.
 
-## Anonymity, citation and license
+## Anonymization
 
-The submission is double-blind: keep names and affiliations out of the repository until camera-ready (`CITATION.cff` lists anonymous authors until then), and share code with reviewers through an anonymized mirror.
-
-Released under the MIT License ([LICENSE](LICENSE)).
+Local file paths, an API account identifier in two error logs, and the correctness rater's name were replaced with placeholders such as `<repo>`, `<home>` and `user_<redacted>`. Paths inside `provenance.json` files were rewritten relative to this folder; their SHA-256 values are unchanged. Internal planning notes are not included. `SHA256SUMS` lists every file.
