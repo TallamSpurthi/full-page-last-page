@@ -112,8 +112,8 @@ prereg/                 pre-registration (committed before the pilot)
 - Episode ids hash the model's behavior-relevant settings, so changing a setting starts a fresh set of episodes instead of mixing settings on resume.
 - `uv.lock` pins dependencies (CI fails if it is out of date) and `.python-version` pins the interpreter. A model sampled at its default temperature (where temperature 0 is not accepted) runs once per item, for cost; the paper reports this as a limitation, and `replicates` in a run config adds repeats if the budget allows.
 
-## Anonymity, citation and license
+## Citation and license
 
-The submission is double-blind: keep names and affiliations out of the repository until camera-ready (`CITATION.cff` lists anonymous authors until then), and share code with reviewers through an anonymized mirror.
+The paper was accepted at ICAART 2027; its citation is in `CITATION.cff` at the repository root.
 
 Released under the MIT License ([LICENSE](LICENSE)).

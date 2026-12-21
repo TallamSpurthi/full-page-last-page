@@ -11,7 +11,12 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-# Author metadata is added at camera-ready; review is double-blind.
+authors = [
+    { name = "Spurthi Tallam" },
+    { name = "Madhankumar Ponmudi Subramanian" },
+    { name = "Kriti Faujdar" },
+    { name = "Smit Kadvani" },
+]
 dependencies = [
     "pyyaml>=6",
     "pandas>=2",
