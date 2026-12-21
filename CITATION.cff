@@ -1,8 +1,30 @@
-# Review is double-blind: author names are added at camera-ready.
 cff-version: 1.2.0
 message: "If you use this artifact, please cite the paper."
 title: "A Full Page Is Not the Last Page: Which Completeness Signals Do LLM Agents Act On?"
 type: dataset
 license: MIT
+repository-code: "https://github.com/TallamSpurthi/full-page-last-page"
 authors:
-  - name: "Anonymous authors"
+  - given-names: Spurthi
+    family-names: Tallam
+  - given-names: Madhankumar
+    family-names: Ponmudi Subramanian
+  - given-names: Kriti
+    family-names: Faujdar
+  - given-names: Smit
+    family-names: Kadvani
+preferred-citation:
+  type: conference-paper
+  title: "A Full Page Is Not the Last Page: Which Completeness Signals Do LLM Agents Act On?"
+  authors:
+    - given-names: Spurthi
+      family-names: Tallam
+    - given-names: Madhankumar
+      family-names: Ponmudi Subramanian
+    - given-names: Kriti
+      family-names: Faujdar
+    - given-names: Smit
+      family-names: Kadvani
+  conference:
+    name: "International Conference on Agents and Artificial Intelligence (ICAART 2027)"
+  year: 2027

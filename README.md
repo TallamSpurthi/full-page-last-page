@@ -1,6 +1,6 @@
-# Full Page ≠ Last Page: review artifact
+# Full Page ≠ Last Page: artifact
 
-Artifact for the paper "A Full Page Is Not the Last Page: Which Completeness Signals Do LLM Agents Act On?", submitted to ICAART 2027 and anonymized for its double-blind review. Everything the paper says is released or "in the artifact" is here: the environment and analysis code, prompts and tool descriptions (in the code), model configurations, every episode log, the scored data, the pre-registration with its amendments and dated changelog, the hand labels, the code survey's repositories and commits, the literature search's queries, and rendered examples of every signal form. Git history is not included.
+Artifact for the paper "A Full Page Is Not the Last Page: Which Completeness Signals Do LLM Agents Act On?", accepted at ICAART 2027. It was first released anonymously for the double-blind review, as commit `fa575a4` of anonymous-research-studio/full-page-last-page; commit `b3df184` here adds the same files, and later commits change only this README, `CITATION.cff` and `SHA256SUMS`. Everything the paper says is released or "in the artifact" is here: the environment and analysis code, prompts and tool descriptions (in the code), model configurations, every episode log, the scored data, the pre-registration with its amendments and dated changelog, the hand labels, the code survey's repositories and commits, the literature search's queries, and rendered examples of every signal form. The commits before that one hold the code's dated history, including the registration and its amendments.
 
 ## The environment
 
@@ -78,8 +78,8 @@ uv run fplp show ../data/raw/main/gpt-oss-120b.jsonl --form none --need needs_al
 - The analysis was frozen at commit `1b7f776` before the remaining runs. `code/` is a later snapshot. Its only change under `src/` is `src/fplp/analysis/figure.py` (label placement in Figure 1; presentation only, changelog of 25 October); it adds `scripts/disclosure_worksheet.py`, `scripts/disclosure_labels.py`, their tests and changelog entries.
 - `review-scripts/scripts/review_analyses.used-version.py` is the version of `scripts/review_analyses.py` the review analyses ran with.
 - `code/README.md` differs from the snapshot in one planning line, removed for review, and a note that its Status section dates from 23 October.
-- The registration (19 October) names the venue first planned for the paper (line 131 of `code/prereg/PREREGISTRATION.md`). The paper is under review at ICAART 2027. The registered text is unchanged, so it still matches its SHA-256 fingerprint in `code/prereg/OSF-REGISTRATION.md`.
-- The dated commits behind the registration (the paper's Section 5) are in the authors' repository, which stays private during review; the changelog at the end of `code/prereg/PREREGISTRATION.md` records each change with its date.
+- The registration (19 October) names the venue first planned for the paper (line 131 of `code/prereg/PREREGISTRATION.md`). The paper was accepted at ICAART 2027. The registered text is unchanged, so it still matches its SHA-256 fingerprint in `code/prereg/OSF-REGISTRATION.md`.
+- The dated commits behind the registration (the paper's Section 5) are the earlier commits of this repository; the changelog at the end of `code/prereg/PREREGISTRATION.md` records each change with its date.
 
 ## Reproducing
 
